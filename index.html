@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Mobile Xpress | Mobile Repair Experts · Prashanth Nagar, Bengaluru</title>
+  <meta name="description" content="The Mobile Xpress – fast, trusted mobile phone repair in Prashanth Nagar, Vijayanagar, Bengaluru. Screen, battery, charging port, water damage, software & more. Rated 4.8★." />
+  <meta name="theme-color" content="#050505" />
+  <link rel="icon" href="the-mobile-xpress-logo.jpg" />
+  <meta property="og:title" content="The Mobile Xpress – We Are Mobile Repair Experts" />
+  <meta property="og:image" content="the-mobile-xpress-logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "MobilePhoneStore",
+    "name": "The Mobile Xpress",
+    "image": "the-mobile-xpress-logo.jpg",
+    "telephone": "+91-7676561831",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Ground Floor, No.37, Shop 2, 2nd Main Road, Prashanth Nagar, Thimmenahalli, Near Shoba Hospital",
+      "addressLocality": "Vijayanagar, Bengaluru",
+      "postalCode": "560040",
+      "addressRegion": "Karnataka",
+      "addressCountry": "IN"
+    },
+    "aggregateRating": { "@type": "AggregateRating", "ratingValue": "4.8", "reviewCount": "127" }
+  }
+  </script>
+</head>
+<body>
+  <!-- Loader -->
+  <div id="loader">
+    <img src="the-mobile-xpress-logo.jpg" alt="The Mobile Xpress" />
+    <div class="loader-bar"><span></span></div>
+  </div>
+
+  <div class="cursor-glow" aria-hidden="true"></div>
+  <canvas id="sparks" aria-hidden="true"></canvas>
+
+  <!-- Nav -->
+  <header class="nav" id="nav">
+    <a href="#home" class="brand">
+      <img src="the-mobile-xpress-logo.jpg" alt="The Mobile Xpress logo" />
+      <span>THE MOBILE <b>XPRESS</b></span>
+    </a>
+    <nav class="nav-links" id="navLinks">
+      <a href="#services">Services</a>
+      <a href="#book">Book Repair</a>
+      <a href="#why">Why Us</a>
+      <a href="#accessories" class="soon-link">Accessories <em>soon</em></a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <a class="btn btn-gold nav-cta" data-call href="#">Call Now</a>
+    <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
+  </header>
+
+  <main>
+    <!-- Hero: exploded phone scroll scene -->
+    <section class="xplode" id="home">
+      <div class="xp-sticky">
+        <div class="xp-bg">
+          <div class="glow g1"></div><div class="glow g2"></div>
+          <div class="big-word" id="bigWord">XPRESS</div>
+          <div class="grid-floor"></div>
+        </div>
+
+        <div class="xp-intro" id="xpIntro">
+          <p class="pill"><span class="dot"></span> Prashanth Nagar · Vijayanagar · Bengaluru</p>
+          <h1 class="glitch" data-text="BROKEN PHONE?">BROKEN PHONE?</h1>
+          <h2 class="hero-sub">We fix it <span class="gold-text">Xpress</span> <span class="red-text">fast.</span></h2>
+          <p class="hero-copy">We know every part inside your phone, from the glass down to the chips. <b>Scroll to take it apart</b> and see what we can fix.</p>
+          <div class="hero-actions">
+            <a href="#book" class="btn btn-gold btn-lg magnetic">Book a Repair ⚡</a>
+            <a href="#" data-wa class="btn btn-ghost btn-lg magnetic">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3c-.2.3-.9.9-.9 2.2s1 2.6 1.1 2.7c.1.2 1.9 2.9 4.6 4.1 1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.4-.3z"/></svg>
+              WhatsApp
+            </a>
+          </div>
+          <div class="hero-stats">
+            <div><strong class="count" data-to="4.8" data-dec="1">0</strong><span>★ Rating</span></div>
+            <div><strong class="count" data-to="127">0</strong><span>Reviews</span></div>
+            <div><strong>7<small> parts</small></strong><span>We fix them all</span></div>
+          </div>
+        </div>
+
+        <canvas id="xp3d" aria-label="3D phone model"></canvas>
+
+        <div class="xp-stage" id="xpStage">
+          <div class="xp-scale" id="xpScale">
+            <div class="xp-shadow" id="xpShadow"></div>
+            <div class="xp-phone" id="xpPhone">
+              <div class="layer l-back" data-layer="0">
+                <div class="face"><div class="bump"></div><img class="logo-mark" src="the-mobile-xpress-logo.jpg" alt="" /><div class="back-txt">REPAIRED BY THE MOBILE XPRESS</div></div>
+                <span class="lbl">BACK GLASS</span>
+              </div>
+              <div class="layer l-camera" data-layer="1">
+                <div class="face"><div class="cam"><i class="lens a"></i><i class="lens b"></i><i class="lens c"></i><i class="flash"></i><i class="lidar"></i></div></div>
+                <span class="lbl">CAMERA</span>
+              </div>
+              <div class="layer l-battery" data-layer="2">
+                <div class="face"><div class="battery"><span>LI-ION CELL</span><b>4,000 mAh</b><i></i></div><div class="flex-cable"></div></div>
+                <span class="lbl">BATTERY</span>
+              </div>
+              <div class="layer l-board" data-layer="3">
+                <div class="face"><div class="board" id="board">
+                  <div class="ic soc">SoC</div><div class="ic ram">RAM</div><div class="ic rf">RF</div><div class="ic nand">NAND</div><div class="ic pm">PMIC</div>
+                </div></div>
+                <span class="lbl">LOGIC BOARD</span>
+              </div>
+              <div class="layer l-frame" data-layer="4">
+                <div class="face" id="frameFace">
+                  <i class="btn-side p"></i><i class="btn-side v1"></i><i class="btn-side v2"></i><i class="btn-side a"></i>
+                  <div class="grill l"><i></i><i></i><i></i><i></i><i></i></div><div class="port"></div><div class="grill r"><i></i><i></i><i></i><i></i><i></i></div>
+                </div>
+                <span class="lbl">FRAME · PORT</span>
+              </div>
+              <div class="layer l-display" data-layer="5">
+                <div class="face">
+                  <div class="sb"><span id="sbTime">10:00</span><span>5G ▮▮▮ 🔋</span></div>
+                  <img class="wall-logo" src="the-mobile-xpress-logo.jpg" alt="" />
+                  <div class="wall-time">XPRESS</div>
+                  <div class="wall-sub">MOBILE REPAIR EXPERT</div>
+                  <div class="wall-status" id="wallStatus">⚠ SCREEN DAMAGED</div>
+                  <div class="home-bar"></div>
+                </div>
+                <span class="lbl">DISPLAY</span>
+              </div>
+              <div class="layer l-glass" data-layer="6">
+                <div class="face"><div class="island"></div><div class="crack" id="crack"><div class="impact"></div></div></div>
+                <span class="lbl">FRONT GLASS</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="xp-info" id="xpInfo">
+          <div id="xpInfoInner">
+            <span class="xp-num" id="xpNum">01 / 07</span>
+            <h3 id="xpTitle"></h3>
+            <p id="xpDesc"></p>
+            <div class="xp-foot"><span class="tag" id="xpTag"></span><button class="btn btn-gold" id="xpBook" type="button">Fix this ⚡</button></div>
+          </div>
+        </div>
+
+        <div class="xp-dots" id="xpDots"></div>
+
+        <div class="xp-outro" id="xpOutro">
+          <p class="eyebrow">Reassembled · Tested · Done</p>
+          <h2>Good as <span class="gold-text">new.</span><br /><span class="red-text">Xpress</span> fast.</h2>
+          <p>Every layer, every chip, every screw. Bring your phone to Prashanth Nagar and we'll make it work like new.</p>
+          <div class="hero-actions">
+            <a href="#book" class="btn btn-gold btn-lg magnetic">Book a Repair ⚡</a>
+            <a href="#" data-call class="btn btn-ghost btn-lg magnetic">📞 Call Now</a>
+          </div>
+        </div>
+
+        <div class="xp-hint" id="xpHint"><div class="scroll-hint"><span></span></div>Scroll / swipe</div>
+        <div class="xp-bar"><span id="xpBar"></span></div>
+      </div>
+    </section>
+
+    <!-- Marquee -->
+    <div class="marquee">
+      <div class="marquee-track">
+        <span>APPLE</span><b>✦</b><span>SAMSUNG</span><b>✦</b><span>ONEPLUS</span><b>✦</b><span>XIAOMI · REDMI</span><b>✦</b><span>VIVO</span><b>✦</b><span>OPPO</span><b>✦</b><span>REALME</span><b>✦</b><span>MOTOROLA</span><b>✦</b><span>GOOGLE PIXEL</span><b>✦</b><span>NOTHING</span><b>✦</b><span>IQOO</span><b>✦</b>
+        <span>APPLE</span><b>✦</b><span>SAMSUNG</span><b>✦</b><span>ONEPLUS</span><b>✦</b><span>XIAOMI · REDMI</span><b>✦</b><span>VIVO</span><b>✦</b><span>OPPO</span><b>✦</b><span>REALME</span><b>✦</b><span>MOTOROLA</span><b>✦</b><span>GOOGLE PIXEL</span><b>✦</b><span>NOTHING</span><b>✦</b><span>IQOO</span><b>✦</b>
+      </div>
+    </div>
+
+    <!-- Tabs: Services / Accessories -->
+    <section class="section" id="services">
+      <div class="section-head reveal">
+        <p class="eyebrow">What we do</p>
+        <h2 class="title">Repairs that bring your phone <span class="gold-text">back to life</span></h2>
+      </div>
+
+      <div class="tabs reveal" role="tablist">
+        <button class="tab active" data-tab="tab-service" role="tab">🔧 Mobile Service</button>
+        <button class="tab" data-tab="tab-acc" role="tab">🎧 Accessories <em>Coming soon</em></button>
+        <span class="tab-glider"></span>
+      </div>
+
+      <div class="tab-panel active" id="tab-service">
+        <div class="grid services-grid">
+          <article class="card tilt reveal" data-service="Screen / Display Replacement">
+            <div class="card-ico">📱</div>
+            <h3>Screen &amp; Display</h3>
+            <p>Cracked glass, dead touch, lines, black display. We replace it with high-quality OLED or LCD panels.</p>
+            <span class="tag">Same day</span>
+          </article>
+          <article class="card tilt reveal" data-service="Battery Replacement">
+            <div class="card-ico">🔋</div>
+            <h3>Battery Replacement</h3>
+            <p>Fast drain, swelling, sudden shutdowns. A fresh battery gives you all-day power again.</p>
+            <span class="tag">~30 min</span>
+          </article>
+          <article class="card tilt reveal" data-service="Charging Port Repair">
+            <div class="card-ico">🔌</div>
+            <h3>Charging Port</h3>
+            <p>Loose cable, slow or no charging. We clean, repair or replace the port.</p>
+            <span class="tag">Quick fix</span>
+          </article>
+          <article class="card tilt reveal" data-service="Water Damage Repair">
+            <div class="card-ico">💧</div>
+            <h3>Water Damage</h3>
+            <p>Dropped in water? Switch it off and bring it in fast. We clean the board and recover the phone.</p>
+            <span class="tag hot">Emergency</span>
+          </article>
+          <article class="card tilt reveal" data-service="Software / Flashing / Unlock">
+            <div class="card-ico">⚙️</div>
+            <h3>Software &amp; Flashing</h3>
+            <p>Stuck on the logo, boot loops, hangs, updates and OS reinstalls. We fix it cleanly.</p>
+            <span class="tag">Same day</span>
+          </article>
+          <article class="card tilt reveal" data-service="Motherboard / IC Level Repair">
+            <div class="card-ico">🧠</div>
+            <h3>Motherboard / IC</h3>
+            <p>Dead phones, no network, no power. Chip-level micro-soldering by experienced technicians.</p>
+            <span class="tag">Expert</span>
+          </article>
+          <article class="card tilt reveal" data-service="Camera / Speaker / Mic Repair">
+            <div class="card-ico">📷</div>
+            <h3>Camera, Speaker &amp; Mic</h3>
+            <p>Blurry camera, low sound, callers can't hear you. We swap the faulty part precisely.</p>
+            <span class="tag">Genuine-grade</span>
+          </article>
+          <article class="card tilt reveal" data-service="Back Glass / Body Replacement">
+            <div class="card-ico">✨</div>
+            <h3>Back Glass &amp; Body</h3>
+            <p>Shattered back or dented frame. We make it look brand new again.</p>
+            <span class="tag">Makeover</span>
+          </article>
+        </div>
+        <p class="note reveal">Tap any service to book it instantly ⚡ · Laptop service also available. Ask us!</p>
+      </div>
+
+      <div class="tab-panel" id="tab-acc">
+        <div class="coming-soon">
+          <div class="cs-icons"><span>🎧</span><span>🔌</span><span>🛡️</span><span>⌚</span><span>🔊</span></div>
+          <h3>Accessories store is <span class="gold-text">loading…</span></h3>
+          <p>Cases, tempered glass, chargers, cables, earbuds, power banks &amp; smartwatches.<br />Until the store goes live, visit us in person. We already stock most of these!</p>
+          <a href="#" data-wa data-msg="Hi The Mobile Xpress! I'm looking for accessories:" class="btn btn-gold">Ask what's in stock</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Booking / Quote builder -->
+    <section class="section book" id="book">
+      <div class="book-wrap">
+        <div class="book-info reveal">
+          <p class="eyebrow">Xpress Booking</p>
+          <h2 class="title">Get a quote in <span class="red-text">10 seconds</span></h2>
+          <p>Tell us your phone and the problem. We'll open WhatsApp with your message ready to send, and the team replies with the price and timing.</p>
+          <ul class="checks">
+            <li>Free diagnosis</li>
+            <li>Repair done in front of you</li>
+            <li>Quality parts with warranty*</li>
+            <li>Your data stays private</li>
+          </ul>
+        </div>
+
+        <form class="book-form glass reveal" id="bookForm">
+          <div class="steps">
+            <span class="step active">1</span><i></i><span class="step">2</span><i></i><span class="step">3</span>
+          </div>
+
+          <label>Brand</label>
+          <div class="chips" id="brandChips">
+            <button type="button">Apple</button><button type="button">Samsung</button><button type="button">OnePlus</button>
+            <button type="button">Xiaomi/Redmi</button><button type="button">Vivo</button><button type="button">Oppo</button>
+            <button type="button">Realme</button><button type="button">Other</button>
+          </div>
+
+          <label for="model">Model</label>
+          <input id="model" placeholder="e.g. iPhone 13, Galaxy S22, Redmi Note 12" />
+
+          <label for="issue">Problem</label>
+          <select id="issue">
+            <option>Screen / Display Replacement</option>
+            <option>Battery Replacement</option>
+            <option>Charging Port Repair</option>
+            <option>Water Damage Repair</option>
+            <option>Software / Flashing / Unlock</option>
+            <option>Motherboard / IC Level Repair</option>
+            <option>Camera / Speaker / Mic Repair</option>
+            <option>Back Glass / Body Replacement</option>
+            <option>Laptop Service</option>
+            <option>Something else</option>
+          </select>
+
+          <label for="name">Your name</label>
+          <input id="name" placeholder="Your name" />
+
+          <button type="submit" class="btn btn-gold btn-lg btn-block magnetic">Send on WhatsApp 🚀</button>
+          <p class="form-alt">or call <a href="#" data-call class="phone-text"></a></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Why us -->
+    <section class="section" id="why">
+      <div class="section-head reveal">
+        <p class="eyebrow">Why The Mobile Xpress</p>
+        <h2 class="title">Fast. Honest. <span class="gold-text">Expert.</span></h2>
+      </div>
+      <div class="grid why-grid">
+        <div class="why reveal"><span class="big">⚡</span><h3>Xpress Turnaround</h3><p>Many repairs are done while you sip a chai nearby.</p></div>
+        <div class="why reveal"><span class="big">🛡️</span><h3>Quality Parts</h3><p>Tested, high-grade spares, so the fix lasts.</p></div>
+        <div class="why reveal"><span class="big">👀</span><h3>Transparent</h3><p>We diagnose first and quote upfront. No hidden charges.</p></div>
+        <div class="why reveal"><span class="big">🔒</span><h3>Data Safe</h3><p>Your photos and chats stay yours. Always.</p></div>
+      </div>
+
+      <div class="process reveal">
+        <div class="p-step"><b>01</b><h4>Walk in / WhatsApp</h4><p>Tell us what's wrong</p></div>
+        <div class="p-line"></div>
+        <div class="p-step"><b>02</b><h4>Free Diagnosis</h4><p>We find the real issue</p></div>
+        <div class="p-line"></div>
+        <div class="p-step"><b>03</b><h4>Upfront Quote</h4><p>You approve the price</p></div>
+        <div class="p-line"></div>
+        <div class="p-step"><b>04</b><h4>Fixed ⚡</h4><p>Tested &amp; handed back</p></div>
+      </div>
+    </section>
+
+    <!-- Rating band -->
+    <section class="rating-band reveal">
+      <div class="stars">★★★★★</div>
+      <h2><span class="count" data-to="4.8" data-dec="1">0</span> / 5</h2>
+      <p>from <b>127+</b> happy customers across the web</p>
+      <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://www.justdial.com/Bangalore/The-Mobile-Xpress-Near-Shoba-Hospital-Vijayanagar/080PXX80-XX80-250325174929-F5L8_BZDET">Read reviews ↗</a>
+    </section>
+
+    <!-- Visit -->
+    <section class="section" id="visit">
+      <div class="section-head reveal">
+        <p class="eyebrow">Visit the shop</p>
+        <h2 class="title">Find us in <span class="gold-text">Prashanth Nagar</span></h2>
+      </div>
+      <div class="visit-wrap">
+        <div class="visit-card glass reveal">
+          <div class="v-row"><span>📍</span><p>Ground Floor, No.37, Shop 2,<br />2nd Main Road, Prashanth Nagar, Thimmenahalli,<br />Near Shoba Hospital, Vijayanagar,<br />Bengaluru – 560040</p></div>
+          <div class="v-row"><span>📞</span><p><a href="#" data-call class="phone-text"></a></p></div>
+          <div class="v-row"><span>🕒</span><p id="hoursText"></p></div>
+          <div class="v-actions">
+            <a class="btn btn-gold" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=The+Mobile+Xpress+Prashanth+Nagar+Near+Shoba+Hospital+Vijayanagar+Bengaluru+560040">Get Directions</a>
+            <a class="btn btn-ghost" href="#" data-wa>WhatsApp</a>
+          </div>
+        </div>
+        <div class="map reveal">
+          <iframe title="The Mobile Xpress on Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=The%20Mobile%20Xpress%2C%20Prashanth%20Nagar%2C%20Near%20Shoba%20Hospital%2C%20Vijayanagar%2C%20Bengaluru%20560040&z=16&output=embed"></iframe>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img src="the-mobile-xpress-logo.jpg" alt="The Mobile Xpress" />
+    <p class="f-tag">WE ARE MOBILE REPAIR EXPERT</p>
+    <p class="f-links"><a href="#services">Services</a> · <a href="#book">Book</a> · <a href="#accessories">Accessories</a> · <a href="#visit">Visit</a></p>
+    <p class="f-copy">© <span id="year"></span> The Mobile Xpress, Prashanth Nagar, Bengaluru. *Repair times &amp; warranty depend on the model and part.</p>
+  </footer>
+
+  <!-- Floating actions -->
+  <div class="fab">
+    <a href="#" data-call class="fab-btn call" aria-label="Call">📞</a>
+    <a href="#" data-wa class="fab-btn wa" aria-label="WhatsApp">
+      <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3c-.2.3-.9.9-.9 2.2s1 2.6 1.1 2.7c.1.2 1.9 2.9 4.6 4.1 1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.4-.3z"/></svg>
+    </a>
+  </div>
+
+  <script src="logo-data.js"></script>
+  <script src="phone3d.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
