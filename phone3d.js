@@ -40,12 +40,13 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   // Let the page paint first, then pull in the 3D engine + model.
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
 
-  let THREE, GLTFLoader, MeshoptDecoder;
+  let THREE, GLTFLoader, MeshoptDecoder, mergeGeometries;
   try {
-    [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+    [THREE, { GLTFLoader }, { MeshoptDecoder }, { mergeGeometries }] = await Promise.all([
       import("three"),
       import("three/addons/loaders/GLTFLoader.js"),
       import("three/addons/libs/meshopt_decoder.module.js"),
+      import("three/addons/utils/BufferGeometryUtils.js"),
     ]);
   } catch (e) {
     console.warn("3D engine unavailable, using CSS phone", e);
@@ -59,7 +60,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   } catch (e) {
     return;
   }
-  let pixelRatio = Math.min(devicePixelRatio, HIGH ? 2 : 1.5);
+  let pixelRatio = Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -335,38 +336,79 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     motherboard_cover: 5, back_cam_cover: 5, cover: 5, cover_flex_cables: 5, motherboard_cables_cover: 5, simholder_cable_cover: 5,
     front_panel: 6,
   };
-  const units = [];
+  // Repair-card membership: which card (if any) each named part belongs to
+  const cardOf = {};
+  (window.XP3D.parts || []).forEach((p, i) => p.nodes.forEach((n) => (cardOf[n] = i)));
+  const rawUnits = [];
   (function collect(o) {
     for (const c of o.children) {
-      if (c.name in LAYER_OF) units.push({ o: c, layer: LAYER_OF[c.name] });
-      else if (c.isMesh) units.push({ o: c, layer: /screw/i.test(c.name + (c.parent ? c.parent.name : "")) ? 5 : 2 });
+      if (c.name in LAYER_OF || c.name in cardOf) rawUnits.push({ o: c, layer: LAYER_OF[c.name] ?? 2, card: cardOf[c.name] ?? -1 });
+      else if (c.isMesh) rawUnits.push({ o: c, layer: /screw/i.test(c.name + (c.parent ? c.parent.name : "")) ? 5 : 2, card: -1 });
       else collect(c);
     }
   })(model);
 
-  // Own material per mesh so a part can glow / fade on its own
-  units.forEach((u) => {
-    u.mats = [];
-    u.lift = 0;
-    u.op = 1;
-    u.o.traverse((m) => {
-      if (!m.isMesh) return;
-      if (m.material.name !== "mat_screen") m.material = m.material.clone();
-      const mat = m.material;
-      mat.userData.base = { op: mat.opacity, tr: mat.transparent, dw: mat.depthWrite };
-      u.mats.push(mat);
-    });
-  });
-
-  // Direction of "+1 along phone thickness" expressed in each part's parent space
+  // ---------- Performance: merge ~160 meshes into a few per (layer, card) bucket, grouped by material ----------
   phone.updateMatrixWorld(true);
   const invPhone0 = new THREE.Matrix4().copy(phone.matrixWorld).invert();
-  units.forEach((u) => {
-    const inv = new THREE.Matrix4().multiplyMatrices(invPhone0, u.o.parent.matrixWorld).invert();
-    const p0 = new THREE.Vector3().applyMatrix4(inv), p1 = new THREE.Vector3(0, 0, 1).applyMatrix4(inv);
-    u.side = new THREE.Vector3(1, 0, 0).applyMatrix4(inv).sub(p0);
-    u.dir = p1.sub(p0);
-    u.base = u.o.position.clone();
+  const KEEP = ["position", "normal", "uv", "uv1"];
+  function prepGeo(mesh) {
+    const src = mesh.geometry, g = new THREE.BufferGeometry();
+    for (const name of KEEP) {
+      const a = src.attributes[name];
+      if (!a) continue;
+      const n = a.itemSize, arr = new Float32Array(a.count * n);
+      const get = [a.getX, a.getY, a.getZ, a.getW];
+      for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) arr[i * n + j] = get[j].call(a, i);
+      g.setAttribute(name, new THREE.BufferAttribute(arr, n));
+    }
+    const count = g.attributes.position.count;
+    let idx = src.index ? Array.from(src.index.array) : Array.from({ length: count }, (_, i) => i);
+    const mtx = new THREE.Matrix4().multiplyMatrices(invPhone0, mesh.matrixWorld);
+    if (mtx.determinant() < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    g.setIndex(idx);
+    g.applyMatrix4(mtx);
+    return g;
+  }
+  const buckets = new Map();
+  rawUnits.forEach((u) => {
+    const key = u.layer + "|" + u.card;
+    if (!buckets.has(key)) buckets.set(key, { layer: u.layer, card: u.card, names: new Set(), groups: new Map() });
+    const b = buckets.get(key);
+    b.names.add(u.o.name);
+    u.o.traverse((m) => {
+      if (!m.isMesh) return;
+      const g = prepGeo(m);
+      const sig = m.material.uuid + "|" + Object.keys(g.attributes).sort().join();
+      if (!b.groups.has(sig)) b.groups.set(sig, { mat: m.material, geos: [], ro: 0 });
+      const grp = b.groups.get(sig);
+      grp.geos.push(g);
+      grp.ro = Math.max(grp.ro, m.renderOrder);
+    });
+  });
+  phone.remove(fit);
+  model.traverse((o) => o.isMesh && o.geometry.dispose());
+
+  const units = [];
+  buckets.forEach((b) => {
+    const grp = new THREE.Group();
+    const mats = [];
+    b.groups.forEach(({ mat, geos, ro }) => {
+      const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+      const list = merged ? [merged] : geos;
+      const m = mat.name === "mat_screen" ? mat : mat.clone();
+      m.userData.base = { col: m.color.clone(), env: m.envMapIntensity ?? 1 };
+      mats.push(m);
+      list.forEach((geo) => {
+        const mesh = new THREE.Mesh(geo, m);
+        mesh.renderOrder = ro;
+        mesh.frustumCulled = false;
+        grp.add(mesh);
+      });
+      if (merged && geos.length > 1) geos.forEach((g) => g.dispose());
+    });
+    phone.add(grp);
+    units.push({ o: grp, layer: b.layer, card: b.card, names: b.names, mats, lift: 0, op: 1, dir: new THREE.Vector3(0, 0, 1), side: new THREE.Vector3(1, 0, 0), base: new THREE.Vector3() });
   });
 
   // Active part lifts a little and slides out sideways so nothing in the stack covers it
@@ -382,7 +424,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   const measure = (exp) => {
     applyExplode(exp);
     phone.updateMatrixWorld(true);
-    tmpBox.setFromObject(fit).getBoundingSphere(tmpS);
+    tmpBox.setFromObject(phone).getBoundingSphere(tmpS);
     return { r: tmpS.radius, c: tmpS.center.clone() };
   };
   const S1 = measure(1), S0 = measure(0);
@@ -392,23 +434,16 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   };
   const lerp0 = (a, b, t) => a + (b - a) * t;
 
-  // Per-card highlight info (materials already unique per mesh)
+  // Per-card highlight info: the merged buckets belonging to that card (main part's bucket first)
   const partInfo = new Map();
   function getPart(idx) {
     if (partInfo.has(idx)) return partInfo.get(idx);
     const def = (window.XP3D.parts || [])[idx];
-    const nodes = [], mats = [], set = new Set();
-    if (def)
-      def.nodes.forEach((name) => {
-        const n = model.getObjectByName(name);
-        if (!n) return;
-        nodes.push(n);
-        set.add(n);
-        n.traverse((o) => {
-          if (o.isMesh && o.material.name !== "mat_screen") mats.push(o.material);
-        });
-      });
-    const info = { nodes, mats, set, glow: 0 };
+    const own = units.filter((u) => u.card === idx);
+    if (def) own.sort((a, b) => (b.names.has(def.nodes[0]) ? 1 : 0) - (a.names.has(def.nodes[0]) ? 1 : 0));
+    const nodes = own.map((u) => u.o);
+    const mats = own.flatMap((u) => u.mats).filter((m) => m.name !== "mat_screen");
+    const info = { nodes, mats, set: new Set(nodes), glow: 0 };
     partInfo.set(idx, info);
     return info;
   }
@@ -512,7 +547,8 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     const k = worldH / vh;
     const mobile = vw < 900;
-    const t = HIGH ? s.time : 0;
+    // No idle float/pulse: the scene only redraws when scroll, mouse or a transition changes it
+    const t = 0;
 
     // Clean layered explode driven by scroll; active card's parts lift out, others fade
     const active = s.activeIdx >= 0 ? getPart(s.activeIdx) : null;
@@ -521,7 +557,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     units.forEach((u) => {
       const on = !!active && active.set.has(u.o);
       const tl = on ? 1 : 0;
-      const to = active && s.exp > 0.4 && !on ? 0.12 : 1;
+      const to = active && s.exp > 0.4 && !on ? 0.2 : 1;
       u.lift += (tl - u.lift) * fa0;
       u.op += (to - u.op) * fa0;
       if (Math.abs(tl - u.lift) > 0.002 || Math.abs(to - u.op) > 0.002) layerMoving = true;
@@ -529,17 +565,15 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
         u.lift = tl;
         u.op = to;
       }
-      const faded = u.op < 0.999;
-      u.mats.forEach((m) => {
-        const b = m.userData.base;
-        m.opacity = b.op * u.op;
-        const tr = b.tr || faded;
-        if (m.transparent !== tr) {
-          m.transparent = tr;
-          m.depthWrite = faded ? false : b.dw;
-          m.needsUpdate = true;
-        }
-      });
+      // Dim (opaque) instead of fading to transparent: no sorting or overdraw cost
+      if (u.lastOp !== u.op) {
+        u.lastOp = u.op;
+        u.mats.forEach((m) => {
+          const b = m.userData.base;
+          m.color.copy(b.col).multiplyScalar(u.op);
+          if ("envMapIntensity" in m) m.envMapIntensity = b.env * u.op;
+        });
+      }
     });
     applyExplode(s.exp);
     const rT = sphereAt(s.exp, sC);
@@ -624,7 +658,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     // On-demand rendering on mid tier: skip GPU work when nothing changed
     const keyStr = [s.exp.toFixed(4), phone.rotation.x.toFixed(4), phone.rotation.y.toFixed(4), phone.rotation.z.toFixed(4), cx | 0, cy | 0, sc.toFixed(4), vw, vh, s.activeIdx].join();
-    if (!HIGH && !moving && !layerMoving && !changed && !framing && keyStr === lastKey) {
+    if (!moving && !layerMoving && !changed && !framing && keyStr === lastKey) {
       renderedLast = false;
       return;
     }

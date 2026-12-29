@@ -80,7 +80,7 @@ body::after {
 }
 @keyframes shine { 60%, 100% { left: 130%; } }
 .btn-gold:hover { box-shadow: 0 10px 45px rgba(245, 197, 66, .55); }
-.btn-ghost { border-color: var(--line); background: var(--glass); backdrop-filter: blur(8px); }
+.btn-ghost { border-color: var(--line); background: rgba(20, 16, 10, .85); }
 .btn-ghost:hover { border-color: var(--gold); box-shadow: 0 0 25px rgba(245, 197, 66, .25); }
 .btn-lg { padding: 16px 30px; font-size: 1.05rem; }
 .btn-block { width: 100%; }
@@ -92,7 +92,7 @@ body::after {
   width: min(1200px, calc(100% - 28px)); z-index: 100;
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
   padding: 10px 14px 10px 10px; border-radius: 999px;
-  background: rgba(10, 8, 5, .55); backdrop-filter: blur(16px); border: 1px solid var(--line);
+  background: rgba(8, 6, 4, .94); border: 1px solid var(--line);
   transition: background .3s, top .3s;
 }
 .nav.scrolled { background: rgba(5, 5, 5, .88); top: 8px; }
@@ -120,7 +120,7 @@ body::after {
   background-image: linear-gradient(rgba(245, 197, 66, .12) 1px, transparent 1px), linear-gradient(90deg, rgba(245, 197, 66, .12) 1px, transparent 1px);
   background-size: 60px 60px; transform: perspective(500px) rotateX(70deg); transform-origin: top;
   -webkit-mask: linear-gradient(to bottom, transparent, #000 40%, transparent); mask: linear-gradient(to bottom, transparent, #000 40%, transparent);
-  animation: floor 4s linear infinite;
+
 }
 @keyframes floor { to { background-position: 0 60px; } }
 .xp-bg .glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; opacity: .45; }
@@ -307,7 +307,7 @@ body::after {
 .xp-info {
   position: absolute; z-index: 3; left: max(24px, calc((100% - 1200px) / 2)); top: 50%; width: min(430px, 40vw);
   transform: translateY(-50%) translateX(-30px); opacity: 0; pointer-events: none; transition: opacity .5s, transform .5s;
-  padding: 30px; border-radius: 26px; background: rgba(14, 11, 6, .7); border: 1px solid var(--line); backdrop-filter: blur(16px);
+  padding: 30px; border-radius: 26px; background: rgba(14, 11, 6, .94); border: 1px solid var(--line);
   box-shadow: 0 30px 80px rgba(0, 0, 0, .6);
 }
 .xp-info.show { opacity: 1; transform: translateY(-50%); pointer-events: auto; }
@@ -404,7 +404,7 @@ body::after {
 .book-info p { color: var(--muted); margin: 18px 0 24px; }
 .checks { list-style: none; display: grid; gap: 12px; }
 .checks li::before { content: "✓"; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 12px; border-radius: 50%; background: var(--gold-grad); color: #000; font-weight: 700; font-size: .8rem; }
-.glass { background: rgba(18, 14, 8, .6); border: 1px solid var(--line); backdrop-filter: blur(14px); border-radius: var(--radius); box-shadow: 0 30px 70px rgba(0, 0, 0, .5); }
+.glass { background: rgba(18, 14, 8, .95); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 30px 70px rgba(0, 0, 0, .5); }
 .book-form { padding: 34px; display: grid; gap: 10px; }
 .book-form label { font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--gold); margin-top: 8px; }
 .book-form input, .book-form select {
