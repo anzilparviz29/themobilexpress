@@ -85,7 +85,7 @@ PARTS.forEach((part, k) => {
   const b = document.createElement("button");
   b.setAttribute("aria-label", part.name);
   b.addEventListener("click", () =>
-    scrollTo({ top: scene.offsetTop + (P0 + STEP * (k + 0.5)) * sceneScrollable(), behavior: "smooth" })
+    scrollTo({ top: scene.offsetTop + (P0 + STEP * (k + 0.72)) * sceneScrollable(), behavior: "smooth" })
   );
   dotsEl.appendChild(b);
 });
@@ -172,12 +172,15 @@ function renderScene(t) {
   const use3D = window.XP3D.ready;
 
   // Real teardown time for the 3D model
-  let animT = 0;
+  let animT = 0, zoom = 0;
   if (p >= P1) animT = lerp(REASSEMBLE[0], REASSEMBLE[1], ease(seg(p, P1, 0.92)));
   else if (p >= P0) {
     const k = Math.min(PARTS.length - 1, Math.floor((p - P0) / STEP));
-    const f = seg((p - P0 - STEP * k) / STEP, 0.05, 0.7);
+    const local = (p - P0 - STEP * k) / STEP;
+    const f = seg(local, 0.05, 0.6);
     animT = lerp(PARTS[k].t[0], PARTS[k].t[1], ease(f));
+    // Zoom into the part once it's out, hold, then pull back before the next part
+    zoom = ease(seg(local, 0.35, 0.6)) * (1 - ease(seg(local, 0.86, 1)));
   }
 
   // Story: screen fixed during its step, phone fixed at the end
@@ -221,7 +224,7 @@ function renderScene(t) {
     phoneEl.classList.toggle("is-fixed", fixed);
     $("#wallStatus").textContent = crack > 0.5 ? "⚠ SCREEN DAMAGED" : fixed ? "✓ FIXED · READY" : "🔧 REPAIRING…";
   } else {
-    window.XP3D.render({ p, iso, exp, inA, outA, animT, activeIdx: idx, crack, fixed, time, cmx, cmy });
+    window.XP3D.render({ p, iso, exp, inA, outA, animT, zoom, activeIdx: idx, crack, fixed, time, cmx, cmy });
   }
   // Overlays
   const intro = 1 - seg(p, 0, 0.06);

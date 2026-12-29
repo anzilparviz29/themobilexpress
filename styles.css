@@ -113,7 +113,7 @@ body::after {
 .burger.open span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
 
 /* ===== Exploded phone scroll scene ===== */
-.xplode { position: relative; height: 760vh; }
+.xplode { position: relative; height: 900vh; }
 .xp-sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .xp-bg { position: absolute; inset: 0; pointer-events: none; }
 .xp-bg .grid-floor {

@@ -409,8 +409,30 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   const lerp = (a, b, t) => a + (b - a) * t;
   const gold = new THREE.Color(0xf5c542);
   const sC = new THREE.Vector3(), q = new THREE.Vector3();
-  let smoothR = null, lastKey = "", lastFrameAt = 0, renderedLast = false, warm = 0;
+  const pBox = new THREE.Box3(), pSphere = new THREE.Sphere(), invPhone = new THREE.Matrix4();
+  const focusC = new THREE.Vector3(), lastPartC = new THREE.Vector3();
+  let smoothR = null, focusR = null, lastPartR = 3, lastKey = "", lastFrameAt = 0, renderedLast = false, warm = 0;
   const frameTimes = [];
+
+  // Bounding sphere of a part in phone-local space (same space as the pre-sampled spheres)
+  const mBox = new THREE.Box3(), rel = new THREE.Matrix4();
+  function partSphere(info, outC) {
+    phone.updateMatrixWorld(true);
+    invPhone.copy(phone.matrixWorld).invert();
+    pBox.makeEmpty();
+    info.nodes.slice(0, 1).forEach((n) =>
+      n.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        rel.multiplyMatrices(invPhone, o.matrixWorld);
+        pBox.union(mBox.copy(o.geometry.boundingBox).applyMatrix4(rel));
+      })
+    );
+    if (pBox.isEmpty()) return 0;
+    pBox.getBoundingSphere(pSphere);
+    outC.copy(pSphere.center);
+    return pSphere.radius;
+  }
 
   window.XP3D.render = function (s) {
     const vw = canvas.clientWidth, vh = canvas.clientHeight;
@@ -419,6 +441,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     // Auto-downgrade guard: lower resolution, then fall back to CSS phone
     const now = performance.now();
+    const dtF = lastFrameAt ? Math.min(0.25, (now - lastFrameAt) / 1000) : 0.016;
     if (GUARD && renderedLast && lastFrameAt) {
       const dt = now - lastFrameAt;
       if (dt < 250 && ++warm > 40) frameTimes.push(dt);
@@ -445,7 +468,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     // Animation (real teardown) driven by scroll
     setAnim(s.animT);
     const rT = sphereAt(s.animT, sC);
-    smoothR = smoothR == null ? rT : smoothR + (rT - smoothR) * 0.15;
+    smoothR = smoothR == null ? rT : smoothR + (rT - smoothR) * (1 - Math.pow(0.85, dtF * 60));
 
     // Pose: front → spin to show back → tilted 3/4 view for the teardown
     phone.rotation.x = -s.iso * 0.62 + (1 - s.iso) * (s.cmy * 0.35);
@@ -453,7 +476,24 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     phone.rotation.z = -s.iso * 0.35 + s.iso * Math.sin(t * 0.6) * 0.04;
     phone.updateMatrix();
 
-    // Framing: fit the (exploded) bounding sphere into the free area
+    // Zoom: blend framing from the whole teardown to the active part
+    const zoom = s.activeIdx >= 0 ? s.zoom || 0 : 0;
+    if (zoom > 0.001) {
+      const r = partSphere(getPart(s.activeIdx), lastPartC);
+      if (r > 0) lastPartR = Math.max(r * 1.3, 3.4);
+    }
+    const tgtR = lerp(smoothR, lastPartR, zoom);
+    q.lerpVectors(sC, lastPartC, zoom);
+    if (focusR == null) {
+      focusR = tgtR;
+      focusC.copy(q);
+    }
+    const fa = 1 - Math.pow(1 - 0.12, dtF * 60);
+    focusR += (tgtR - focusR) * fa;
+    focusC.lerp(q, fa);
+    const framing = Math.abs(tgtR - focusR) > 0.002 || focusC.distanceToSquared(q) > 1e-5;
+
+    // Framing: fit the (exploded or zoomed) bounding sphere into the free area
     let availPx, cx, cy;
     if (mobile) {
       const intro = document.getElementById(s.p > 0.5 ? "xpOutro" : "xpIntro").getBoundingClientRect();
@@ -470,9 +510,9 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
       cx = vw * lerp(0.68, 0.66, s.iso);
       cy = vh * 0.52;
     }
-    const sc = (availPx * k) / (2 * smoothR);
+    const sc = (availPx * k) / (2 * focusR);
     rig.scale.setScalar(sc);
-    q.copy(sC).applyEuler(phone.rotation).multiplyScalar(sc);
+    q.copy(focusC).applyEuler(phone.rotation).multiplyScalar(sc);
     rig.position.set((cx - vw / 2) * k - q.x, (vh / 2 - cy) * k - q.y + (HIGH ? Math.sin(t * 1.3) * 0.15 : 0), -q.z);
     glowPlane.position.set((cx - vw / 2) * k, (vh / 2 - cy) * k, -12);
 
@@ -502,7 +542,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     // On-demand rendering on mid tier: skip GPU work when nothing changed
     const keyStr = [s.animT.toFixed(3), phone.rotation.x.toFixed(4), phone.rotation.y.toFixed(4), phone.rotation.z.toFixed(4), cx | 0, cy | 0, sc.toFixed(4), vw, vh, s.activeIdx].join();
-    if (!HIGH && !moving && !changed && keyStr === lastKey) {
+    if (!HIGH && !moving && !changed && !framing && keyStr === lastKey) {
       renderedLast = false;
       return;
     }
