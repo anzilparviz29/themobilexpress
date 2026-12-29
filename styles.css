@@ -40,7 +40,6 @@ body::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-#sparks { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 .cursor-glow {
   position: fixed; width: 420px; height: 420px; border-radius: 50%;
   background: radial-gradient(circle, rgba(245, 197, 66, .13), transparent 65%);

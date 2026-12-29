@@ -274,10 +274,19 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     } else if (m.name === "mat_color_plastic") {
       m.color.set(0x1c1a17);
     } else if (m.name === "mat_color_body") {
-      m.color.set(0x1a1712);
+      // Solid glossy back glass (the original relied on transmission, which we disable for speed)
+      m.color.set(0x15130f);
       m.map = null;
-      m.metalness = 0.2;
-      m.roughness = 0.12;
+      m.transparent = false;
+      m.opacity = 1;
+      m.depthWrite = true;
+      m.metalness = 0.35;
+      m.roughness = 0.08;
+      m.envMapIntensity = 1.6;
+      if ("clearcoat" in m) {
+        m.clearcoat = 1;
+        m.clearcoatRoughness = 0.03;
+      }
       m.needsUpdate = true;
     }
   });
@@ -593,8 +602,13 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
       if (Math.abs(target - info.glow) > 0.003) moving = true;
       else info.glow = target;
       info.mats.forEach((m) => {
+        // Warm the part's own texture instead of painting it flat gold, so real detail stays visible
+        if (m.emissiveMap !== m.map) {
+          m.emissiveMap = m.map;
+          m.needsUpdate = true;
+        }
         m.emissive.copy(gold);
-        m.emissiveIntensity = info.glow * 0.45 * pulse;
+        m.emissiveIntensity = info.glow * (m.map ? 0.35 : 0.1) * pulse;
       });
     });
     if (s.activeIdx >= 0) getPart(s.activeIdx);
