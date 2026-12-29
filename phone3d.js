@@ -506,9 +506,11 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
       cx = vw / 2;
       cy = lerp(yFront, (top + bottom) / 2, s.iso);
     } else {
-      availPx = lerp(Math.min(vw * 0.5, vh * 0.92), Math.min(vw * 0.46, vh * 0.86), s.iso);
+      // Fit below the fixed nav bar (~90px) with a small bottom margin
+      const top = 96, bottom = vh - 24, usable = bottom - top;
+      availPx = lerp(Math.min(vw * 0.42, usable * 0.86), Math.min(vw * 0.42, usable * 0.84), s.iso);
       cx = vw * lerp(0.68, 0.66, s.iso);
-      cy = vh * 0.52;
+      cy = (top + bottom) / 2;
     }
     const sc = (availPx * k) / (2 * focusR);
     rig.scale.setScalar(sc);
