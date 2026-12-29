@@ -33,15 +33,18 @@ window.addEventListener("load", () => {
 });
 
 // ===== Exploded phone scroll scene =====
+// t = [start, end] seconds of the real teardown animation shown during each card
 const PARTS = [
-  { layer: 6, word: "GLASS", name: "Front Glass & Touch", desc: "Cracked glass or ghost touches? We replace the top glass and digitizer so touch works perfectly again.", tag: "Same day", service: "Screen / Display Replacement" },
-  { layer: 5, word: "DISPLAY", name: "OLED / LCD Display", desc: "Green lines, black screen, flicker or dead pixels. We fit a high-quality panel with true colours.", tag: "Same day", service: "Screen / Display Replacement" },
-  { layer: 4, word: "PORT", name: "Frame · Port · Speakers", desc: "Loose charging, muffled sound, bent frame. We clean or replace ports, swap speakers and straighten frames.", tag: "Quick fix", service: "Charging Port Repair" },
-  { layer: 3, word: "BOARD", name: "Logic Board / IC", desc: "No power, no network, water damage. Chip-level micro-soldering by experienced technicians.", tag: "Expert", service: "Motherboard / IC Level Repair" },
-  { layer: 2, word: "BATTERY", name: "Battery", desc: "Fast drain, swelling, random shutdowns. A fresh cell brings back all-day power.", tag: "~30 min", service: "Battery Replacement" },
-  { layer: 1, word: "CAMERA", name: "Camera Module", desc: "Blurry shots, shaky focus or a black camera. We replace the module precisely, so photos come out sharp again.", tag: "Genuine-grade", service: "Camera / Speaker / Mic Repair" },
-  { layer: 0, word: "BACK", name: "Back Glass & Body", desc: "Shattered back? We remove it cleanly and give it a brand-new finish.", tag: "Makeover", service: "Back Glass / Body Replacement" },
+  { layer: 5, t: [0, 4.5], nodes: ["front_panel"], word: "DISPLAY", name: "Screen & Display", desc: "Cracked glass, dead touch, green lines or a black screen. We replace the full display assembly with high-quality OLED / LCD panels.", tag: "Same day", service: "Screen / Display Replacement" },
+  { layer: 2, t: [4.5, 6.9], nodes: ["battery"], word: "BATTERY", name: "Battery", desc: "Fast drain, swelling, random shutdowns. A fresh cell brings back all-day power.", tag: "~30 min", service: "Battery Replacement" },
+  { layer: 1, t: [6.9, 11.8], nodes: ["back_cam", "front_cam", "front_sensor"], word: "CAMERA", name: "Rear & Front Cameras", desc: "Blurry shots, shaky focus or a black camera. We swap the camera modules precisely, so photos come out sharp again.", tag: "Genuine-grade", service: "Camera / Speaker / Mic Repair" },
+  { layer: 4, t: [11.8, 21], nodes: ["speaker", "taptick", "speaker_cover"], word: "SPEAKER", name: "Speaker & Taptic Engine", desc: "Low or crackling sound, no vibration. We clean or replace the loudspeaker, earpiece and vibration motor.", tag: "Quick fix", service: "Camera / Speaker / Mic Repair" },
+  { layer: 3, t: [21, 26.8], nodes: ["motherboard", "wifi_antenn"], word: "BOARD", name: "Logic Board / IC", desc: "No power, no network, water damage. Chip-level micro-soldering by experienced technicians.", tag: "Expert", service: "Motherboard / IC Level Repair" },
+  { layer: 4, t: [26.8, 30], nodes: ["charging_port", "charging_cable", "mic", "wireless_charge", "magnets"], word: "PORT", name: "Charging Port, Mic & Wireless Coil", desc: "Loose cable, slow charging, callers can't hear you. We clean or replace the port flex, mic and charging coil.", tag: "Quick fix", service: "Charging Port Repair" },
+  { layer: 0, t: [30, 38], nodes: ["back_cover", "backplate", "btn_off", "btn_volume_up", "btn_volume_down"], word: "BACK", name: "Back Glass, Frame & Buttons", desc: "Shattered back, dented frame or stuck buttons. We restore the housing to a brand-new finish.", tag: "Makeover", service: "Back Glass / Body Replacement" },
 ];
+window.XP3D.parts = PARTS;
+const REASSEMBLE = [38, 45];
 
 const scene = $("#home");
 const phoneEl = $("#xpPhone");
@@ -101,8 +104,12 @@ const seg = (p, a, b) => clamp((p - a) / (b - a));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const lerp = (a, b, t) => a + (b - a) * t;
 
-let target = 0, cur = 0, mx = 0, my = 0, cmx = 0, cmy = 0, activeIdx = -2, lastWord = "", lastT = 0;
-const readScroll = () => (target = clamp(-scene.getBoundingClientRect().top / sceneScrollable()));
+let target = 0, cur = 0, mx = 0, my = 0, cmx = 0, cmy = 0, activeIdx = -2, lastWord = "", lastT = 0, sceneVisible = true;
+const readScroll = () => {
+  const r = scene.getBoundingClientRect();
+  sceneVisible = r.bottom > 0;
+  target = clamp(-r.top / sceneScrollable());
+};
 addEventListener("scroll", readScroll, { passive: true });
 addEventListener("resize", readScroll);
 addEventListener("mousemove", (e) => {
@@ -143,6 +150,8 @@ function setWord(w) {
 }
 
 function renderScene(t) {
+  requestAnimationFrame(renderScene);
+  if (!sceneVisible && cur === target) return;
   // Frame-rate independent smoothing
   const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016);
   lastT = t;
@@ -160,49 +169,60 @@ function renderScene(t) {
   const iso = inA * (1 - outA);
   const exp = ease(seg(p, 0.1, 0.25)) * (1 - ease(seg(p, 0.84, 0.93)));
   const idx = p >= P0 && p < P1 ? Math.floor((p - P0) / STEP) : -1;
+  const use3D = window.XP3D.ready;
 
-  // Stage placement
-  let sc, x, y;
-  if (mobile) {
-    sc = Math.min(innerWidth / 520, innerHeight / 1300) * lerp(1, 0.95, exp);
-    x = 50;
-    y = lerp(70, 41, iso);
-  } else {
-    sc = Math.min(1, innerHeight / 900) * lerp(1, 0.85, exp);
-    x = 68;
-    y = lerp(52, 50, iso);
+  // Real teardown time for the 3D model
+  let animT = 0;
+  if (p >= P1) animT = lerp(REASSEMBLE[0], REASSEMBLE[1], ease(seg(p, P1, 0.92)));
+  else if (p >= P0) {
+    const k = Math.min(PARTS.length - 1, Math.floor((p - P0) / STEP));
+    const f = seg((p - P0 - STEP * k) / STEP, 0.05, 0.7);
+    animT = lerp(PARTS[k].t[0], PARTS[k].t[1], ease(f));
   }
-  stageEl.style.left = x + "%";
-  stageEl.style.top = y + "%";
-  scaleEl.style.transform = `scale(${sc})`;
 
-  // Phone pose
-  const spin = 360 * inA + 360 * outA;
-  const rx = iso * 56 + (1 - iso) * (-cmy * 14);
-  const ry = (1 - iso) * (cmx * 26 + Math.sin(time * 0.8) * 7);
-  const rz = -iso * 34 + spin + iso * Math.sin(time * 0.6) * 3;
-  const floatY = Math.sin(time * 1.3) * 8;
-  phoneEl.style.transform = `translateY(${floatY}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
-  phoneEl.classList.toggle("exploded", exp > 0.6);
-
-  // Layers
-  const activeLayer = idx >= 0 ? PARTS[idx].layer : -1;
-  layerEls.forEach((l, i) => {
-    lift[i] += ((i === activeLayer ? 1 : 0) - lift[i]) * 0.12;
-    const z = (i - 3) * 64 * exp + i * 1.6 + lift[i] * 50 * exp;
-    l.style.transform = `translateZ(${z}px)`;
-  });
-
-  $("#xpShadow").style.transform = `translateY(${lerp(70, 10, iso)}px) scale(${lerp(0.85, 1.6, iso)}, ${lerp(0.7, 2.2, iso)})`;
-  $("#xpShadow").style.opacity = lerp(0.8, 0.5, exp);
-
-  // Story: glass fixed during its step, phone fixed at the end
+  // Story: screen fixed during its step, phone fixed at the end
   const crack = 1 - seg(p, P0 + STEP * 0.3, P0 + STEP * 0.9);
-  $("#crack").style.opacity = crack;
   const fixed = p > 0.9;
-  phoneEl.classList.toggle("is-fixed", fixed);
-  $("#wallStatus").textContent = crack > 0.5 ? "⚠ SCREEN DAMAGED" : fixed ? "✓ FIXED · READY" : "🔧 REPAIRING…";
+  const activeLayer = idx >= 0 ? PARTS[idx].layer : -1;
 
+  if (!use3D) {
+    // CSS fallback phone (lite devices)
+    let sc, x, y;
+    if (mobile) {
+      sc = Math.min(innerWidth / 520, innerHeight / 1300) * lerp(1, 0.95, exp);
+      x = 50;
+      y = lerp(70, 41, iso);
+    } else {
+      sc = Math.min(1, innerHeight / 900) * lerp(1, 0.85, exp);
+      x = 68;
+      y = lerp(52, 50, iso);
+    }
+    stageEl.style.left = x + "%";
+    stageEl.style.top = y + "%";
+    scaleEl.style.transform = `scale(${sc})`;
+
+    const spin = 360 * inA + 360 * outA;
+    const rx = iso * 56 + (1 - iso) * (-cmy * 14);
+    const ry = (1 - iso) * (cmx * 26 + Math.sin(time * 0.8) * 7);
+    const rz = -iso * 34 + spin + iso * Math.sin(time * 0.6) * 3;
+    const floatY = Math.sin(time * 1.3) * 8;
+    phoneEl.style.transform = `translateY(${floatY}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
+    phoneEl.classList.toggle("exploded", exp > 0.6);
+
+    layerEls.forEach((l, i) => {
+      lift[i] += ((i === activeLayer ? 1 : 0) - lift[i]) * 0.12;
+      const z = (i - 3) * 64 * exp + i * 1.6 + lift[i] * 50 * exp;
+      l.style.transform = `translateZ(${z}px)`;
+    });
+
+    $("#xpShadow").style.transform = `translateY(${lerp(70, 10, iso)}px) scale(${lerp(0.85, 1.6, iso)}, ${lerp(0.7, 2.2, iso)})`;
+    $("#xpShadow").style.opacity = lerp(0.8, 0.5, exp);
+    $("#crack").style.opacity = crack;
+    phoneEl.classList.toggle("is-fixed", fixed);
+    $("#wallStatus").textContent = crack > 0.5 ? "⚠ SCREEN DAMAGED" : fixed ? "✓ FIXED · READY" : "🔧 REPAIRING…";
+  } else {
+    window.XP3D.render({ p, iso, exp, inA, outA, animT, activeIdx: idx, crack, fixed, time, cmx, cmy });
+  }
   // Overlays
   const intro = 1 - seg(p, 0, 0.06);
   const introEl = $("#xpIntro");
@@ -216,12 +236,6 @@ function renderScene(t) {
   setActive(idx);
   setWord(idx >= 0 ? PARTS[idx].word : p > 0.9 ? "FIXED" : "XPRESS");
   document.body.classList.toggle("in-scene", target < 0.995);
-
-  if (window.XP3D.ready && scene.getBoundingClientRect().bottom > 0) {
-    window.XP3D.render({ p, iso, exp, inA, outA, activeLayer, crack, fixed, time, cmx, cmy });
-  }
-
-  requestAnimationFrame(renderScene);
 }
 requestAnimationFrame(renderScene);
 
@@ -239,12 +253,12 @@ $$("a", links).forEach((a) => a.addEventListener("click", () => {
   links.classList.remove("open");
 }));
 
-// Cursor glow
+// Cursor glow (transform only, no layout)
 const glow = $(".cursor-glow");
+glow.style.left = glow.style.top = "0px";
 window.addEventListener("mousemove", (e) => {
-  glow.style.left = e.clientX + "px";
-  glow.style.top = e.clientY + "px";
-});
+  glow.style.transform = `translate3d(${e.clientX - 210}px, ${e.clientY - 210}px, 0)`;
+}, { passive: true });
 
 // Card tilt + spotlight
 $$(".tilt").forEach((card) => {
@@ -364,39 +378,53 @@ function countUp(el) {
   requestAnimationFrame(step);
 }
 
-// Gold/red spark particles
+// Gold/red spark particles (pre-rendered glow sprites: no per-frame shadowBlur)
 const cv = $("#sparks");
 const ctx = cv.getContext("2d");
+const TIER = window.XP_TIER || "high";
+const MAX_SPARKS = { high: 90, mid: 35, lite: 0 }[TIER];
+const sprite = (rgb) => {
+  const s = document.createElement("canvas");
+  s.width = s.height = 24;
+  const g = s.getContext("2d");
+  const gr = g.createRadialGradient(12, 12, 0, 12, 12, 12);
+  gr.addColorStop(0, `rgba(${rgb},1)`);
+  gr.addColorStop(0.25, `rgba(${rgb},.6)`);
+  gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 24, 24);
+  return s;
+};
+const SPRITES = [sprite("245,197,66"), sprite("255,42,42")];
 let W, H, parts = [];
 function resize() {
   W = cv.width = innerWidth;
   H = cv.height = innerHeight;
-  parts = Array.from({ length: Math.min(90, Math.floor(W / 14)) }, () => ({
+  parts = Array.from({ length: Math.min(MAX_SPARKS, Math.floor(W / 14)) }, () => ({
     x: Math.random() * W,
     y: Math.random() * H,
-    r: Math.random() * 1.8 + 0.3,
+    r: Math.random() * 5 + 3,
     vy: -(Math.random() * 0.5 + 0.15),
     vx: (Math.random() - 0.5) * 0.3,
-    c: Math.random() < 0.8 ? "245,197,66" : "255,42,42",
-    a: Math.random() * 0.6 + 0.2,
+    s: Math.random() < 0.8 ? 0 : 1,
+    a: Math.random() * 0.6 + 0.3,
   }));
 }
 resize();
 addEventListener("resize", resize);
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+if (MAX_SPARKS) {
   (function draw() {
+    requestAnimationFrame(draw);
+    if (document.hidden) return;
     ctx.clearRect(0, 0, W, H);
     for (const p of parts) {
       p.x += p.vx;
       p.y += p.vy;
-      if (p.y < -5) { p.y = H + 5; p.x = Math.random() * W; }
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${p.c},${p.a})`;
-      ctx.shadowBlur = 8;
-      ctx.shadowColor = `rgba(${p.c},1)`;
-      ctx.fill();
+      if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+      ctx.globalAlpha = p.a;
+      ctx.drawImage(SPRITES[p.s], p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
-    requestAnimationFrame(draw);
   })();
+} else {
+  cv.style.display = "none";
 }

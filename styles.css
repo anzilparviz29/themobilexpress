@@ -124,7 +124,7 @@ body::after {
   animation: floor 4s linear infinite;
 }
 @keyframes floor { to { background-position: 0 60px; } }
-.xp-bg .glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .35; transition: background .6s; }
+.xp-bg .glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; opacity: .45; }
 .xp-bg .g1 { background: radial-gradient(circle, rgba(245, 197, 66, .5), transparent 60%); top: -20%; right: -10%; }
 .xp-bg .g2 { background: radial-gradient(circle, rgba(255, 42, 42, .45), transparent 60%); bottom: -30%; left: -15%; }
 .xp-bg .big-word {
@@ -530,3 +530,18 @@ body::after {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ===== Performance tiers (set on <html> by phone3d.js) ===== */
+.perf-mid .xp-info, .perf-lite .xp-info { backdrop-filter: none; background: rgba(14, 11, 6, .94); }
+.perf-mid .cursor-glow, .perf-lite .cursor-glow { display: none; }
+.perf-mid .xp-bg .grid-floor { animation: none; }
+.perf-lite .nav, .perf-lite .glass, .perf-lite .btn-ghost { backdrop-filter: none; }
+.perf-lite .nav { background: rgba(8, 6, 4, .95); }
+.perf-lite .glass { background: rgba(18, 14, 8, .95); }
+.perf-lite body::after { display: none; }
+.perf-lite .xp-bg .grid-floor, .perf-lite .glitch::before, .perf-lite .glitch::after,
+.perf-lite .btn-gold::after, .perf-lite .fab-btn.wa::after { animation: none; display: none; }
+.perf-lite .layer.active > .face { filter: none; }
+
+.credit { margin-top: 10px; font-size: .72rem; color: #555; }
+.credit a { color: #777; text-decoration: underline; }

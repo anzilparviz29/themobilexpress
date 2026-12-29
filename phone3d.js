@@ -1,38 +1,80 @@
-// Real-time WebGL iPhone-style model with 7 separable parts (Three.js).
-// Loaded as a classic script so the site still works when opened via file://.
+// Real iPhone 12 teardown model (Three.js + glTF), scrubbed by scroll.
+// Model: "iPhone 12 Teardown" by Peter_D (Sketchfab), CC BY 4.0.
 window.XP3D = { ready: false, render() {} };
 
-(async function initPhone3D() {
-  let THREE;
+// Device tier: "lite" = CSS phone only, "mid" = lighter model + on-demand rendering, "high" = full quality.
+// Override with ?quality=lite|mid|high (add &perf=off to disable the auto-downgrade guard).
+window.XP_TIER = (function detectTier() {
+  const params = new URLSearchParams(location.search);
+  const q = params.get("quality");
+  if (q === "lite" || q === "mid" || q === "high") return q;
+  const n = navigator, conn = n.connection || {};
+  const iOS = /iP(hone|ad|od)/.test(n.userAgent) || (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+  if (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || "")) return "lite";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return "lite";
+  const mem = n.deviceMemory, cores = n.hardwareConcurrency;
+  if (!iOS && ((mem && mem <= 2) || (cores && cores <= 4))) return "lite";
   try {
-    THREE = await import("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js");
+    const gl = document.createElement("canvas").getContext("webgl");
+    if (!gl) return "lite";
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "";
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    if (/Mali-(4|T[678])|Adreno \(TM\) ([34]\d\d|50\d)|PowerVR SGX|SwiftShader|llvmpipe/i.test(gpu)) return "lite";
   } catch (e) {
-    console.warn("3D model unavailable, using CSS fallback", e);
+    return "lite";
+  }
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (touch || (mem && mem <= 4)) return "mid";
+  return "high";
+})();
+document.documentElement.classList.add("perf-" + window.XP_TIER);
+
+(async function initPhone3D() {
+  const TIER = window.XP_TIER;
+  if (TIER === "lite" || location.protocol === "file:") return;
+  const HIGH = TIER === "high";
+  const GUARD = new URLSearchParams(location.search).get("perf") !== "off";
+
+  // Let the page paint first, then pull in the 3D engine + model.
+  if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+
+  let THREE, GLTFLoader, MeshoptDecoder;
+  try {
+    [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+      import("three"),
+      import("three/addons/loaders/GLTFLoader.js"),
+      import("three/addons/libs/meshopt_decoder.module.js"),
+    ]);
+  } catch (e) {
+    console.warn("3D engine unavailable, using CSS phone", e);
     return;
   }
 
   const canvas = document.getElementById("xp3d");
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: HIGH, alpha: true, powerPreference: "high-performance" });
   } catch (e) {
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let pixelRatio = Math.min(devicePixelRatio, HIGH ? 2 : 1.5);
+  renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.1;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
-  camera.position.set(0, 0, 48);
-  const DIST = 48;
-  const worldH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(15));
+  const DIST = 70;
+  const camera = new THREE.PerspectiveCamera(21, 1, 35, 120);
+  camera.position.set(0, 0, DIST);
+  const worldH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(10.5));
 
-  // ---------- Environment (studio reflections) ----------
+  // Studio environment for realistic metal/glass reflections (gold + red brand rim lights)
   (function makeEnv() {
     const s = new THREE.Scene();
-    const room = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, side: THREE.BackSide }));
+    const room = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x0c0c0c, side: THREE.BackSide }));
     room.scale.setScalar(30);
     s.add(room);
     const panel = (c, i, p, sc) => {
@@ -42,413 +84,310 @@ window.XP3D = { ready: false, render() {} };
       m.lookAt(0, 0, 0);
       s.add(m);
     };
-    panel(0xffffff, 7, [0, 10, 6], [14, 3, 1]);
-    panel(0xffd27a, 5, [-11, 3, 4], [3, 12, 1]);
-    panel(0xff3b3b, 4, [11, -3, -2], [3, 12, 1]);
-    panel(0xffffff, 2.5, [0, 0, 13], [8, 8, 1]);
-    panel(0xffe2a0, 3, [6, -10, 6], [10, 2, 1]);
+    panel(0xffffff, 6, [0, 10, 6], [14, 3, 1]);
+    panel(0xffd27a, 4, [-11, 3, 4], [3, 12, 1]);
+    panel(0xff3b3b, 3, [11, -3, -2], [3, 12, 1]);
+    panel(0xffffff, 2.2, [0, 0, 13], [8, 8, 1]);
+    panel(0xffe2a0, 2.5, [6, -10, 6], [10, 2, 1]);
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(s, 0.035).texture;
     pm.dispose();
   })();
-
-  scene.add(new THREE.HemisphereLight(0xfff1d6, 0x150a00, 0.6));
-  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  scene.add(new THREE.HemisphereLight(0xfff1d6, 0x150a00, 0.7));
+  const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.position.set(6, 10, 14);
   scene.add(key);
-  const goldL = new THREE.PointLight(0xf5c542, 120, 60);
-  goldL.position.set(-12, 6, 10);
+  const goldL = new THREE.PointLight(0xf5c542, 140, 80);
+  goldL.position.set(-14, 8, 12);
   scene.add(goldL);
-  const redL = new THREE.PointLight(0xff2a2a, 90, 60);
-  redL.position.set(12, -8, 6);
+  const redL = new THREE.PointLight(0xff2a2a, 100, 80);
+  redL.position.set(14, -10, 8);
   scene.add(redL);
 
-  // ---------- Helpers ----------
-  const W = 7.15, H = 14.7, R = 1.1, D = 0.78;
+  // ---------- Load model ----------
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  let gltf;
+  try {
+    gltf = await loader.loadAsync(HIGH ? "models/iphone12.glb" : "models/iphone12-mobile.glb");
+  } catch (e) {
+    console.warn("Model failed to load, using CSS phone", e);
+    renderer.dispose();
+    return;
+  }
 
-  function rr(w, h, r, cx = 0, cy = 0) {
-    const s = new THREE.Shape();
-    const x = cx - w / 2, y = cy - h / 2;
-    s.moveTo(x + r, y);
-    s.lineTo(x + w - r, y);
-    s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-    s.lineTo(x + w, y + h - r);
-    s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-    s.lineTo(x + r, y + h);
-    s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-    s.lineTo(x, y + r);
-    s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-    return s;
-  }
-  function slab(shape, depth, bevel = 0.02) {
-    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 32 });
-    g.translate(0, 0, -depth / 2);
-    return g;
-  }
-  function flatUV(geo, w, h) {
-    const pos = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
-    uv.needsUpdate = true;
-    return geo;
-  }
-  function canvasTex(w, h, draw) {
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d");
-    draw(ctx, w, h);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    t.userData.redraw = (fn) => {
-      fn(ctx, w, h);
-      t.needsUpdate = true;
-    };
-    return t;
-  }
-  const phys = (o) => new THREE.MeshPhysicalMaterial(o);
+  const model = gltf.scene;
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = gltf.animations[0];
+  const action = mixer.clipAction(clip);
+  action.play();
+  const DUR = clip.duration;
+  const setAnim = (t) => {
+    action.time = Math.max(0, Math.min(t, DUR - 0.001));
+    mixer.update(0);
+  };
 
+  // Materials: drop the costly transmission pass everywhere, clearcoat only on high tier
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    const m = o.material;
+    if (m.transmission) {
+      m.transmission = 0;
+      m.transparent = m.opacity < 1;
+    }
+    if (!HIGH && "clearcoat" in m) m.clearcoat = 0;
+  });
+
+  // Branded lock screen on the real display mesh
   const logoImg = new Image();
-  const logoReady = new Promise((res) => {
-    logoImg.onload = res;
-    logoImg.onerror = res;
+  await new Promise((res) => {
+    logoImg.onload = logoImg.onerror = res;
+    logoImg.src = window.XP_LOGO || "the-mobile-xpress-logo.jpg";
   });
-  logoImg.src = window.XP_LOGO || "the-mobile-xpress-logo.jpg";
-  await logoReady;
-  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
-
-  // ---------- Model ----------
-  const rig = new THREE.Group();
-  const phone = new THREE.Group();
-  rig.add(phone);
-  scene.add(rig);
-
-  const parts = []; // index == layer id (0 back .. 6 front glass)
-  function addPart(i, baseZ, labelText) {
-    const g = new THREE.Group();
-    g.userData = { baseZ, lift: 0, op: 1, glow: 0, mats: [], label: labelText };
-    g.position.z = baseZ;
-    phone.add(g);
-    parts[i] = g;
-    return g;
-  }
-  function add(part, geo, mat, x = 0, y = 0, z = 0) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    part.add(m);
-    if (!part.userData.mats.includes(mat)) {
-      mat.userData.baseOpacity = mat.opacity;
-      mat.userData.baseTransparent = mat.transparent;
-      part.userData.mats.push(mat);
-    }
-    return m;
-  }
-
-  // 0 · Back glass
-  const back = addPart(0, -0.36, "BACK GLASS");
-  const backMat = phys({ color: 0x2a2113, metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 });
-  add(back, slab(rr(W - 0.06, H - 0.06, R - 0.02), 0.05, 0.02), backMat);
-  const bumpMat = phys({ color: 0x3a2e18, metalness: 0.5, roughness: 0.45, clearcoat: 0.6 });
-  const BX = -W / 2 + 0.3 + 1.55, BY = H / 2 - 0.3 - 1.55;
-  add(back, slab(rr(3.1, 3.1, 0.8), 0.1, 0.03), bumpMat, BX, BY, -0.09);
-  const logoTex = canvasTex(512, 512, (c, w, h) => {
-    c.clearRect(0, 0, w, h);
-    c.save();
-    c.beginPath();
-    c.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
-    c.clip();
-    if (logoImg.naturalWidth) c.drawImage(logoImg, 0, 0, w, h);
-    c.restore();
+  let screenMat = null;
+  model.traverse((o) => {
+    if (o.isMesh && o.material.name === "mat_screen") screenMat = o.material;
   });
-  const logoMesh = add(back, new THREE.CircleGeometry(1.35, 64), new THREE.MeshStandardMaterial({ map: logoTex, transparent: true, roughness: 0.3, metalness: 0.2 }), 0, -0.4, -0.06);
-  logoMesh.rotation.y = Math.PI;
-
-  // 1 · Camera module
-  const cam = addPart(1, -0.26, "CAMERA");
-  const bracketMat = phys({ color: 0x1b1b1b, metalness: 0.8, roughness: 0.4 });
-  add(cam, slab(rr(2.7, 2.7, 0.55), 0.18, 0.02), bracketMat, BX, BY, 0);
-  const ringMat = phys({ color: 0xc9a050, metalness: 1, roughness: 0.25 });
-  const lensMat = phys({ color: 0x050510, metalness: 0.2, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0, iridescence: 0.8, iridescenceIOR: 1.6 });
-  const irisMat = new THREE.MeshBasicMaterial({ color: 0x2a3cff });
-  const cyl = (r, h) => {
-    const g = new THREE.CylinderGeometry(r, r, h, 48);
-    g.rotateX(Math.PI / 2);
-    return g;
-  };
-  [[-0.62, 0.62], [-0.62, -0.62], [0.66, 0.0]].forEach(([dx, dy]) => {
-    add(cam, cyl(0.6, 0.34), ringMat, BX + dx, BY + dy, -0.16);
-    add(cam, cyl(0.46, 0.36), lensMat, BX + dx, BY + dy, -0.17);
-    const iris = add(cam, new THREE.CircleGeometry(0.12, 24), irisMat, BX + dx, BY + dy, -0.36);
-    iris.rotation.y = Math.PI;
-  });
-  add(cam, cyl(0.17, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }), BX + 0.7, BY + 0.95, -0.12);
-  add(cam, cyl(0.15, 0.2), phys({ color: 0x111111, roughness: 0.1 }), BX + 0.7, BY - 0.95, -0.12);
-
-  // 2 · Battery
-  const bat = addPart(2, -0.14, "BATTERY");
-  const batTex = canvasTex(256, 512, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, "#4a4a4a");
-    g.addColorStop(0.5, "#202020");
-    g.addColorStop(1, "#383838");
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = "rgba(245,197,66,.6)";
-    c.lineWidth = 4;
-    c.strokeRect(18, 18, w - 36, h - 36);
-    c.fillStyle = "#bbb";
-    c.textAlign = "center";
-    c.font = "600 20px Poppins, sans-serif";
-    c.fillText("LI-ION CELL", w / 2, h / 2 - 50);
-    c.fillStyle = "#fff";
-    c.font = "800 34px Orbitron, sans-serif";
-    c.fillText("4,000", w / 2, h / 2);
-    c.font = "700 22px Orbitron, sans-serif";
-    c.fillText("mAh", w / 2, h / 2 + 32);
-    c.fillStyle = "#f5c542";
-    c.font = "600 14px Poppins, sans-serif";
-    c.fillText("THE MOBILE XPRESS", w / 2, h - 50);
-  });
-  const batGeo = slab(rr(4.3, 8.4, 0.45), 0.32, 0.03);
-  add(bat, batGeo, phys({ color: 0x2c2c2c, metalness: 0.6, roughness: 0.35 }), -0.85, -2.35, 0);
-  add(bat, flatUV(new THREE.PlaneGeometry(4.1, 8.2), 4.1, 8.2), new THREE.MeshStandardMaterial({ map: batTex, roughness: 0.5 }), -0.85, -2.35, 0.2);
-  add(bat, new THREE.BoxGeometry(1.1, 0.35, 0.06), phys({ color: 0xc98a1b, metalness: 0.6, roughness: 0.4 }), 1.75, -1.2, 0.17);
-
-  // 3 · Logic board (L-shaped PCB + chips)
-  const board = addPart(3, -0.02, "LOGIC BOARD");
-  const pcb = new THREE.Shape();
-  const L = -W / 2 + 0.4, Rr = W / 2 - 0.4, T = H / 2 - 0.4, mid = 2.05, sx = 1.55, Bt = -H / 2 + 0.7;
-  pcb.moveTo(L, T);
-  pcb.lineTo(Rr, T);
-  pcb.lineTo(Rr, Bt);
-  pcb.lineTo(sx, Bt);
-  pcb.lineTo(sx, mid);
-  pcb.lineTo(L, mid);
-  pcb.lineTo(L, T);
-  const boardTex = canvasTex(512, 1024, (c, w, h) => {
-    c.fillStyle = "#08301f";
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = "rgba(245,197,66,.55)";
-    c.lineWidth = 2;
-    for (let i = 0; i < 140; i++) {
-      let x = Math.random() * w, y = Math.random() * h;
-      c.beginPath();
-      c.moveTo(x, y);
-      for (let k = 0; k < 4; k++) {
-        if (k % 2) x += (Math.random() - 0.5) * 160;
-        else y += (Math.random() - 0.5) * 160;
-        c.lineTo(x, y);
-      }
-      c.stroke();
-      c.fillStyle = "#f5c542";
-      c.beginPath();
-      c.arc(x, y, 3, 0, 7);
-      c.fill();
-    }
-  });
-  boardTex.repeat.set(1 / W, 1 / H);
-  boardTex.offset.set(0.5, 0.5);
-  add(board, slab(pcb, 0.08, 0.01), phys({ map: boardTex, roughness: 0.5, metalness: 0.2, clearcoat: 0.4 }));
-  const chipTex = canvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = "#0d0d0d";
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = "#f5c542";
-    c.lineWidth = 6;
-    c.strokeRect(10, 10, w - 20, h - 20);
-    c.fillStyle = "#f5c542";
-    c.textAlign = "center";
-    c.font = "800 44px Orbitron, sans-serif";
-    c.fillText("XPRESS", w / 2, h / 2);
-    c.font = "600 30px Orbitron, sans-serif";
-    c.fillText("X1 PRO", w / 2, h / 2 + 46);
-  });
-  const chipMat = phys({ color: 0x151515, metalness: 0.5, roughness: 0.3 });
-  const chipTop = new THREE.MeshStandardMaterial({ map: chipTex, roughness: 0.35, metalness: 0.3 });
-  const chip = (w, h, x, y, top) => {
-    add(board, new THREE.BoxGeometry(w, h, 0.18), chipMat, x, y, 0.13);
-    if (top) add(board, flatUV(new THREE.PlaneGeometry(w * 0.96, h * 0.96), w, h), top, x, y, 0.225);
-  };
-  chip(1.7, 1.7, 0.7, 4.6, chipTop);
-  chip(1.2, 0.8, -1.9, 5.2);
-  chip(1.0, 1.3, -1.9, 3.3);
-  chip(0.9, 1.3, 2.55, 0.9);
-  chip(0.9, 1.6, 2.55, -1.6);
-  chip(0.7, 0.7, 2.55, -4.0);
-  add(board, new THREE.BoxGeometry(2.2, 1.0, 0.25), phys({ color: 0xb8b8b8, metalness: 1, roughness: 0.3 }), 2.0, 6.25, 0.16);
-  const capGeo = new THREE.BoxGeometry(0.12, 0.22, 0.09);
-  const capMat = phys({ color: 0xc98a1b, metalness: 0.7, roughness: 0.35 });
-  const caps = new THREE.InstancedMesh(capGeo, capMat, 90);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 90; i++) {
-    const onStrip = Math.random() < 0.5;
-    dummy.position.set(onStrip ? sx + 0.2 + Math.random() * (Rr - sx - 0.4) : L + 0.2 + Math.random() * (Rr - L - 0.4), onStrip ? Bt + 0.3 + Math.random() * (mid - Bt) : mid + 0.2 + Math.random() * (T - mid - 0.4), 0.09);
-    dummy.rotation.z = Math.random() < 0.5 ? 0 : Math.PI / 2;
-    dummy.updateMatrix();
-    caps.setMatrixAt(i, dummy.matrix);
-  }
-  board.add(caps);
-  capMat.userData.baseOpacity = 1;
-  board.userData.mats.push(capMat);
-
-  // 4 · Frame (metal band, buttons, port, speaker grills)
-  const frame = addPart(4, 0, "FRAME · PORT");
-  const ring = rr(W, H, R);
-  ring.holes.push(rr(W - 0.32, H - 0.32, R - 0.16));
-  const metal = phys({ color: 0xd9ab4e, metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15 });
-  add(frame, slab(ring, D - 0.12, 0.06), metal);
-  const btn = (h, y, side) => add(frame, new THREE.BoxGeometry(0.14, h, 0.32), metal, side * (W / 2 + 0.06), y, 0);
-  btn(2.1, 2.2, 1);
-  btn(1.3, 3.4, -1);
-  btn(1.3, 1.8, -1);
-  btn(0.65, 5.0, -1);
-  const dark = new THREE.MeshBasicMaterial({ color: 0x050505 });
-  add(frame, new THREE.BoxGeometry(1.05, 0.2, 0.26), dark, 0, -H / 2 + 0.02, 0);
-  [-1, 1].forEach((s) => {
-    for (let k = 0; k < 6; k++) add(frame, new THREE.BoxGeometry(0.09, 0.2, 0.09), dark, s * (1.0 + k * 0.22), -H / 2 + 0.02, 0);
-  });
-
-  // 5 · Display (OLED panel with live wallpaper)
-  const disp = addPart(5, 0.29, "DISPLAY");
-  add(disp, slab(rr(W - 0.3, H - 0.3, R - 0.15), 0.06, 0.005), phys({ color: 0x0a0a0a, metalness: 0.3, roughness: 0.5 }));
-  let screenStatus = "damaged";
-  const now = new Date();
-  const timeStr = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const drawScreen = (c, w, h) => {
+  let screenTex = null, screenStatus = "damaged";
+  const crackSeed = Array.from({ length: 400 }, Math.random);
+  function drawScreen(c, w, h) {
+    let r = 0;
+    const rnd = () => crackSeed[r++ % crackSeed.length];
     c.fillStyle = "#030303";
     c.fillRect(0, 0, w, h);
-    let g = c.createRadialGradient(w / 2, h * 0.38, 10, w / 2, h * 0.38, w * 0.8);
-    g.addColorStop(0, "rgba(245,197,66,.45)");
+    let g = c.createRadialGradient(w / 2, h * 0.38, 10, w / 2, h * 0.38, w * 0.85);
+    g.addColorStop(0, "rgba(245,197,66,.5)");
     g.addColorStop(1, "rgba(245,197,66,0)");
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    g = c.createRadialGradient(w * 0.25, h * 0.88, 10, w * 0.25, h * 0.88, w * 0.7);
-    g.addColorStop(0, "rgba(255,42,42,.4)");
+    g = c.createRadialGradient(w * 0.25, h * 0.9, 10, w * 0.25, h * 0.9, w * 0.75);
+    g.addColorStop(0, "rgba(255,42,42,.45)");
     g.addColorStop(1, "rgba(255,42,42,0)");
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    c.fillStyle = "#fff";
-    c.font = "600 26px Poppins, sans-serif";
-    c.textAlign = "left";
-    c.fillText(timeStr, 52, 58);
-    c.textAlign = "right";
-    c.fillText("5G ▮▮▮", w - 48, 58);
-    c.fillStyle = "#000";
-    c.beginPath();
-    c.roundRect(w / 2 - 92, 22, 184, 52, 26);
-    c.fill();
+    const u = w / 640;
     if (logoImg.naturalWidth) {
       c.save();
-      c.shadowColor = "rgba(245,197,66,.8)";
-      c.shadowBlur = 50;
       c.beginPath();
-      c.arc(w / 2, h * 0.36, 150, 0, Math.PI * 2);
+      c.arc(w / 2, h * 0.36, 150 * u, 0, Math.PI * 2);
       c.clip();
-      c.drawImage(logoImg, w / 2 - 150, h * 0.36 - 150, 300, 300);
+      c.drawImage(logoImg, w / 2 - 150 * u, h * 0.36 - 150 * u, 300 * u, 300 * u);
       c.restore();
     }
     c.textAlign = "center";
     c.fillStyle = "#fff";
     c.shadowColor = "rgba(245,197,66,.8)";
-    c.shadowBlur = 24;
-    c.font = "900 78px Orbitron, sans-serif";
+    c.shadowBlur = 24 * u;
+    c.font = `900 ${78 * u}px Orbitron, sans-serif`;
     c.fillText("XPRESS", w / 2, h * 0.64);
     c.shadowBlur = 0;
     c.fillStyle = "#f5c542";
-    c.font = "600 22px Orbitron, sans-serif";
+    c.font = `600 ${22 * u}px Orbitron, sans-serif`;
     c.fillText("MOBILE REPAIR EXPERT", w / 2, h * 0.69);
     const st = { damaged: ["⚠ SCREEN DAMAGED", "rgba(255,42,42,.25)", "#ff8a8a"], repair: ["🔧 REPAIRING…", "rgba(245,197,66,.2)", "#ffd978"], fixed: ["✓ FIXED · READY", "rgba(43,255,122,.18)", "#7dffad"] }[screenStatus];
-    c.font = "700 24px Orbitron, sans-serif";
-    const tw = c.measureText(st[0]).width + 60;
+    c.font = `700 ${24 * u}px Orbitron, sans-serif`;
+    const tw = c.measureText(st[0]).width + 60 * u;
     c.fillStyle = st[1];
     c.strokeStyle = st[2];
-    c.lineWidth = 2;
+    c.lineWidth = 2 * u;
     c.beginPath();
-    c.roundRect(w / 2 - tw / 2, h * 0.84, tw, 58, 29);
+    c.roundRect(w / 2 - tw / 2, h * 0.84, tw, 58 * u, 29 * u);
     c.fill();
     c.stroke();
     c.fillStyle = st[2];
-    c.fillText(st[0], w / 2, h * 0.84 + 38);
-    c.fillStyle = "rgba(255,255,255,.75)";
-    c.beginPath();
-    c.roundRect(w / 2 - 110, h - 34, 220, 9, 5);
-    c.fill();
-  };
-  const SW = W - 0.42, SH = H - 0.42;
-  const screenTex = canvasTex(640, Math.round((640 * SH) / SW), drawScreen);
-  const screenMat = new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false });
-  add(disp, flatUV(new THREE.ShapeGeometry(rr(SW, SH, R - 0.2), 32), SW, SH), screenMat, 0, 0, 0.036);
-
-  // 6 · Front glass + crack
-  const glass = addPart(6, 0.37, "FRONT GLASS");
-  add(glass, slab(rr(W - 0.08, H - 0.08, R - 0.04), 0.04, 0.015), phys({ color: 0xffffff, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.14, clearcoat: 1, clearcoatRoughness: 0, envMapIntensity: 2.2 }));
-  const crackTex = canvasTex(640, Math.round((640 * SH) / SW), (c, w, h) => {
-    c.clearRect(0, 0, w, h);
-    const cx = w * 0.64, cy = h * 0.36;
-    c.strokeStyle = "rgba(255,255,255,.85)";
-    c.lineCap = "round";
-    for (let i = 0; i < 16; i++) {
-      let a = (i / 16) * Math.PI * 2 + Math.random() * 0.3, x = cx, y = cy;
-      c.lineWidth = 2.2;
-      c.beginPath();
-      c.moveTo(x, y);
-      const len = 120 + Math.random() * 520;
-      for (let d = 0; d < len; d += 30) {
-        a += (Math.random() - 0.5) * 0.35;
-        x += Math.cos(a) * 30;
-        y += Math.sin(a) * 30;
-        c.lineTo(x, y);
-        if (Math.random() < 0.12) {
-          c.moveTo(x, y);
-          c.lineTo(x + Math.cos(a + 0.9) * 60, y + Math.sin(a + 0.9) * 60);
-          c.moveTo(x, y);
+    c.fillText(st[0], w / 2, h * 0.84 + 38 * u);
+    if (screenStatus === "damaged") {
+      const cx = w * 0.64, cy = h * 0.36;
+      c.strokeStyle = "rgba(255,255,255,.8)";
+      c.lineCap = "round";
+      for (let i = 0; i < 16; i++) {
+        let a = (i / 16) * Math.PI * 2 + rnd() * 0.3, x = cx, y = cy;
+        c.lineWidth = 2.2 * u;
+        c.beginPath();
+        c.moveTo(x, y);
+        const len = (120 + rnd() * 520) * u;
+        for (let d = 0; d < len; d += 30 * u) {
+          a += (rnd() - 0.5) * 0.35;
+          x += Math.cos(a) * 30 * u;
+          y += Math.sin(a) * 30 * u;
+          c.lineTo(x, y);
         }
+        c.stroke();
       }
-      c.stroke();
+      const ig = c.createRadialGradient(cx, cy, 0, cx, cy, 34 * u);
+      ig.addColorStop(0, "rgba(255,255,255,.95)");
+      ig.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = ig;
+      c.fillRect(cx - 40 * u, cy - 40 * u, 80 * u, 80 * u);
     }
-    [40, 85, 140].forEach((r) => {
-      c.lineWidth = 1.4;
-      c.beginPath();
-      for (let k = 0; k <= 18; k++) {
-        const a = (k / 18) * Math.PI * 2, rr2 = r + (Math.random() - 0.5) * 18;
-        c[k ? "lineTo" : "moveTo"](cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2);
-      }
-      c.stroke();
+  }
+  if (screenMat && screenMat.map) {
+    // The display mesh samples the left half of a square texture, top-to-bottom flipped:
+    // draw a portrait canvas and map it with uv' = (2u, 1 - v).
+    const cw = HIGH ? 640 : 480;
+    const cv = document.createElement("canvas");
+    cv.width = cw;
+    cv.height = Math.round(cw / 0.46);
+    const ctx = cv.getContext("2d");
+    if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+    drawScreen(ctx, cv.width, cv.height);
+    screenTex = new THREE.CanvasTexture(cv);
+    screenTex.colorSpace = THREE.SRGBColorSpace;
+    screenTex.flipY = false;
+    screenTex.repeat.set(2, -1);
+    screenTex.offset.set(0, 1);
+    screenTex.anisotropy = 4;
+    screenTex.userData.redraw = () => {
+      drawScreen(ctx, cv.width, cv.height);
+      screenTex.needsUpdate = true;
+    };
+    screenMat.map = null;
+    screenMat.dispose();
+    const litScreen = new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+    litScreen.name = "mat_screen";
+    model.traverse((o) => {
+      if (o.isMesh && o.material === screenMat) o.material = litScreen;
     });
-    const g = c.createRadialGradient(cx, cy, 0, cx, cy, 34);
-    g.addColorStop(0, "rgba(255,255,255,.95)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    c.fillStyle = g;
-    c.fillRect(cx - 40, cy - 40, 80, 80);
-  });
-  const crackMat = new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, toneMapped: false });
-  add(glass, flatUV(new THREE.ShapeGeometry(rr(SW, SH, R - 0.2), 32), SW, SH), crackMat, 0, 0, 0.04);
+    screenMat = litScreen;
+  }
 
-  // Soft ground glow
-  const glowTex = canvasTex(256, 256, (c, w, h) => {
-    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    g.addColorStop(0, "rgba(245,197,66,.35)");
-    g.addColorStop(1, "rgba(245,197,66,0)");
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
+  // Brand colours: gold stainless frame + glossy black back glass
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (m.name === "mat_color_housing") {
+      m.color.set(0xd9ae5a);
+      m.metalness = 1;
+      m.roughness = 0.22;
+    } else if (m.name === "mat_glass") {
+      // Cover glass is coplanar with the display: keep it a faint clear reflection only
+      m.map = null;
+      m.color.set(0xffffff);
+      m.transparent = true;
+      m.opacity = 0.035;
+      m.depthWrite = false;
+      m.metalness = 0;
+      m.roughness = 0.05;
+      m.needsUpdate = true;
+      o.renderOrder = 2;
+    } else if (m.name === "mat_color_plastic") {
+      m.color.set(0x1c1a17);
+    } else if (m.name === "mat_color_body") {
+      m.color.set(0x1a1712);
+      m.map = null;
+      m.metalness = 0.2;
+      m.roughness = 0.12;
+      m.needsUpdate = true;
+    }
   });
-  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
-  glowPlane.position.z = -6;
-  rig.add(glowPlane);
 
-  // ---------- 3D callout labels ----------
-  const sticky = canvas.parentElement;
-  const labels = parts.map((p) => {
-    const el = document.createElement("div");
-    el.className = "p3-lbl";
-    el.textContent = p.userData.label;
-    sticky.appendChild(el);
-    return el;
-  });
-  const anchor = new THREE.Vector3();
+  // ---------- Orientation: long axis → Y, screen faces camera (+Z), cameras at top ----------
+  setAnim(0);
+  model.updateMatrixWorld(true);
+  const box0 = new THREE.Box3().setFromObject(model);
+  const size0 = box0.getSize(new THREE.Vector3()), c0 = box0.getCenter(new THREE.Vector3());
+  const dims = [size0.x, size0.y, size0.z];
+  const longA = dims.indexOf(Math.max(...dims)), thinA = dims.indexOf(Math.min(...dims));
+  const axisVec = (i) => new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+  const centerOf = (name) => {
+    const n = model.getObjectByName(name);
+    return n ? new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()) : c0.clone();
+  };
+  const fpC = centerOf("front_panel"), camC = centerOf("back_cam");
+  const Y = axisVec(longA).multiplyScalar(Math.sign(camC.getComponent(longA) - c0.getComponent(longA)) || 1);
+  const backSide = Math.sign(camC.getComponent(thinA) - c0.getComponent(thinA)) || 1;
+  const Z = axisVec(thinA).multiplyScalar(-backSide);
+  void fpC;
+  const X = new THREE.Vector3().crossVectors(Y, Z);
+  const orient = new THREE.Group();
+  orient.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z).transpose());
+  orient.add(model);
+  const H = 14.7;
+  const fit = new THREE.Group();
+  fit.add(orient);
+  const s0 = H / size0.getComponent(longA);
+  fit.scale.setScalar(s0);
+  orient.position.copy(c0).applyQuaternion(orient.quaternion).multiplyScalar(-1);
 
-  // ---------- Sizing ----------
+  const rig = new THREE.Group();
+  const phone = new THREE.Group();
+  phone.add(fit);
+  rig.add(phone);
+  scene.add(rig);
+
+  // Pre-sample the exploded bounding sphere over the animation (for camera framing)
+  const SAMPLES = 91;
+  const sphereR = [], sphereC = [];
+  const tmpBox = new THREE.Box3(), tmpS = new THREE.Sphere();
+  for (let i = 0; i < SAMPLES; i++) {
+    setAnim((DUR * i) / (SAMPLES - 1));
+    phone.updateMatrixWorld(true);
+    tmpBox.setFromObject(fit);
+    tmpBox.getBoundingSphere(tmpS);
+    sphereR.push(tmpS.radius);
+    sphereC.push(tmpS.center.clone());
+  }
+  setAnim(0);
+  const sphereAt = (t, outC) => {
+    // The last ~0.8s of the clip is a snap back together; frame it as the assembled phone
+    if (t <= 0.05 || t >= DUR - 0.8) {
+      outC.copy(sphereC[0]);
+      return sphereR[0];
+    }
+    const f = (Math.max(0, Math.min(DUR, t)) / DUR) * (SAMPLES - 1);
+    const i = Math.min(SAMPLES - 2, Math.floor(f)), k = f - i;
+    outC.lerpVectors(sphereC[i], sphereC[i + 1], k);
+    return sphereR[i] + (sphereR[i + 1] - sphereR[i]) * k;
+  };
+
+  // Per-part highlight: clone materials of each part's meshes so glow doesn't leak to shared materials
+  const partInfo = new Map();
+  function getPart(idx) {
+    if (partInfo.has(idx)) return partInfo.get(idx);
+    const def = (window.XP3D.parts || [])[idx];
+    const nodes = [], mats = [];
+    if (def)
+      def.nodes.forEach((name) => {
+        const n = model.getObjectByName(name);
+        if (!n) return;
+        nodes.push(n);
+        n.traverse((o) => {
+          if (o.isMesh && o.material !== screenMat) {
+            o.material = o.material.clone();
+            mats.push(o.material);
+          }
+        });
+      });
+    const info = { nodes, mats, glow: 0 };
+    partInfo.set(idx, info);
+    return info;
+  }
+
+  // Ground glow
+  const gc = document.createElement("canvas");
+  gc.width = gc.height = 256;
+  const gx = gc.getContext("2d");
+  const gg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gg.addColorStop(0, "rgba(245,197,66,.35)");
+  gg.addColorStop(1, "rgba(245,197,66,0)");
+  gx.fillStyle = gg;
+  gx.fillRect(0, 0, 256, 256);
+  const glowTex = new THREE.CanvasTexture(gc);
+  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
+  glowPlane.position.z = -12;
+  glowPlane.renderOrder = -1;
+  scene.add(glowPlane);
+
+  // Callout label for the active part
+  const label = document.createElement("div");
+  label.className = "p3-lbl on";
+  canvas.parentElement.appendChild(label);
+  const anchor = new THREE.Vector3(), aBox = new THREE.Box3();
+
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -456,93 +395,138 @@ window.XP3D = { ready: false, render() {} };
   addEventListener("resize", resize);
   resize();
 
+  function disable3D() {
+    window.XP3D.ready = false;
+    window.XP3D.render = () => {};
+    document.body.classList.remove("has3d");
+    canvas.style.display = "none";
+    label.remove();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+
+  // ---------- Per-frame ----------
   const lerp = (a, b, t) => a + (b - a) * t;
   const gold = new THREE.Color(0xf5c542);
+  const sC = new THREE.Vector3(), q = new THREE.Vector3();
+  let smoothR = null, lastKey = "", lastFrameAt = 0, renderedLast = false, warm = 0;
+  const frameTimes = [];
 
   window.XP3D.render = function (s) {
     const vw = canvas.clientWidth, vh = canvas.clientHeight;
     if (!vw || !vh) return;
-    if (canvas.width !== Math.round(vw * renderer.getPixelRatio()) || canvas.height !== Math.round(vh * renderer.getPixelRatio())) resize();
-    const k = worldH / vh;
-    const worldW = worldH * (vw / vh);
-    const mobile = vw < 900;
+    if (canvas.width !== Math.round(vw * renderer.getPixelRatio())) resize();
 
-    // Placement
-    let sc, xPx, yPx;
-    if (mobile) {
-      const scFront = Math.min(1, worldW / 10, worldH / 24);
-      const scExp = Math.min(1, worldW / 15.5, (worldH * 0.62) / 19);
-      sc = lerp(scFront, scExp, s.iso);
-      const ref = document.getElementById(s.p > 0.5 ? "xpOutro" : "xpIntro").getBoundingClientRect();
-      const halfPx = ((H / 2) * sc) / k;
-      const yFront = Math.max(ref.bottom + halfPx + 18, vh * 0.5);
-      yPx = lerp(yFront, vh * 0.34, s.iso);
-      xPx = vw / 2;
-    } else {
-      sc = Math.min(1.05, worldH / 19.5) * lerp(1, 0.94, s.exp);
-      xPx = vw * 0.68;
-      yPx = vh * 0.5;
+    // Auto-downgrade guard: lower resolution, then fall back to CSS phone
+    const now = performance.now();
+    if (GUARD && renderedLast && lastFrameAt) {
+      const dt = now - lastFrameAt;
+      if (dt < 250 && ++warm > 40) frameTimes.push(dt);
+      if (frameTimes.length >= 60) {
+        const fps = 1000 / (frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length);
+        frameTimes.length = 0;
+        if (fps < 40 && pixelRatio > 1) {
+          pixelRatio = 1;
+          renderer.setPixelRatio(1);
+          resize();
+          warm = 0;
+        } else if (fps < 24) {
+          disable3D();
+          return;
+        }
+      }
     }
-    rig.position.set((xPx - vw / 2) * k, (vh / 2 - yPx) * k, 0);
+    lastFrameAt = now;
+
+    const k = worldH / vh;
+    const mobile = vw < 900;
+    const t = HIGH ? s.time : 0;
+
+    // Animation (real teardown) driven by scroll
+    setAnim(s.animT);
+    const rT = sphereAt(s.animT, sC);
+    smoothR = smoothR == null ? rT : smoothR + (rT - smoothR) * 0.15;
+
+    // Pose: front → spin to show back → tilted 3/4 view for the teardown
+    phone.rotation.x = -s.iso * 0.62 + (1 - s.iso) * (s.cmy * 0.35);
+    phone.rotation.y = (1 - s.iso) * (s.cmx * 0.7 + Math.sin(t * 0.8) * 0.14) + Math.PI * 2 * (s.inA + s.outA) + s.iso * 0.5;
+    phone.rotation.z = -s.iso * 0.35 + s.iso * Math.sin(t * 0.6) * 0.04;
+    phone.updateMatrix();
+
+    // Framing: fit the (exploded) bounding sphere into the free area
+    let availPx, cx, cy;
+    if (mobile) {
+      const intro = document.getElementById(s.p > 0.5 ? "xpOutro" : "xpIntro").getBoundingClientRect();
+      const frontPx = Math.min(vw * 0.95, vh * 0.62);
+      const top = 70, bottom = vh - 250;
+      const expPx = Math.min(vw * 1.05, bottom - top);
+      availPx = lerp(frontPx, expPx, s.iso);
+      const scF = (availPx * k) / (2 * smoothR);
+      const yFront = Math.max(intro.bottom + ((H / 2) * scF) / k + 10, vh * 0.5);
+      cx = vw / 2;
+      cy = lerp(yFront, (top + bottom) / 2, s.iso);
+    } else {
+      availPx = lerp(Math.min(vw * 0.5, vh * 0.92), Math.min(vw * 0.46, vh * 0.86), s.iso);
+      cx = vw * lerp(0.68, 0.66, s.iso);
+      cy = vh * 0.52;
+    }
+    const sc = (availPx * k) / (2 * smoothR);
     rig.scale.setScalar(sc);
+    q.copy(sC).applyEuler(phone.rotation).multiplyScalar(sc);
+    rig.position.set((cx - vw / 2) * k - q.x, (vh / 2 - cy) * k - q.y + (HIGH ? Math.sin(t * 1.3) * 0.15 : 0), -q.z);
+    glowPlane.position.set((cx - vw / 2) * k, (vh / 2 - cy) * k, -12);
 
-    // Pose: spin to show the back, then lay flat in an isometric view
-    const t = s.time;
-    phone.rotation.x = -s.iso * 0.98 + (1 - s.iso) * (s.cmy * 0.35);
-    phone.rotation.y = (1 - s.iso) * (s.cmx * 0.7 + Math.sin(t * 0.8) * 0.14) + Math.PI * 2 * (s.inA + s.outA);
-    phone.rotation.z = -s.iso * 0.62 + s.iso * Math.sin(t * 0.6) * 0.05;
-    phone.position.y = Math.sin(t * 1.3) * 0.18;
-    glowPlane.material.opacity = lerp(0.6, 1, s.exp);
-
-    // Parts
-    parts.forEach((p, i) => {
-      const u = p.userData;
-      const isActive = i === s.activeLayer;
-      u.lift += ((isActive ? 1 : 0) - u.lift) * 0.12;
-      u.op += ((s.activeLayer >= 0 && !isActive ? 0.16 : 1) - u.op) * 0.12;
-      u.glow += ((isActive ? 1 : 0) - u.glow) * 0.1;
-      p.position.z = u.baseZ + (i - 3) * 2.0 * s.exp + u.lift * 1.3 * s.exp;
-      u.mats.forEach((m) => {
-        const o = m.userData.baseOpacity * u.op;
-        const tr = m.userData.baseTransparent || o < 0.995;
-        if (m.transparent !== tr) {
-          m.transparent = tr;
-          m.needsUpdate = true;
-        }
-        m.opacity = o;
-        if (m.emissive) {
-          m.emissive.copy(gold);
-          m.emissiveIntensity = u.glow * (0.12 + 0.08 * Math.sin(t * 4));
-        }
+    // Highlight active part
+    let moving = false;
+    const pulse = HIGH ? 0.75 + 0.25 * Math.sin(t * 4) : 1;
+    partInfo.forEach((info, idx) => {
+      const target = idx === s.activeIdx ? 1 : 0;
+      info.glow += (target - info.glow) * 0.15;
+      if (Math.abs(target - info.glow) > 0.003) moving = true;
+      else info.glow = target;
+      info.mats.forEach((m) => {
+        m.emissive.copy(gold);
+        m.emissiveIntensity = info.glow * 0.45 * pulse;
       });
     });
-    crackMat.opacity = s.crack * parts[6].userData.op;
+    if (s.activeIdx >= 0) getPart(s.activeIdx);
 
+    // Screen state
     const st = s.fixed ? "fixed" : s.crack > 0.5 ? "damaged" : "repair";
-    if (st !== screenStatus) {
+    let changed = false;
+    if (st !== screenStatus && screenTex) {
       screenStatus = st;
-      screenTex.userData.redraw(drawScreen);
+      screenTex.userData.redraw();
+      changed = true;
     }
 
+    // On-demand rendering on mid tier: skip GPU work when nothing changed
+    const keyStr = [s.animT.toFixed(3), phone.rotation.x.toFixed(4), phone.rotation.y.toFixed(4), phone.rotation.z.toFixed(4), cx | 0, cy | 0, sc.toFixed(4), vw, vh, s.activeIdx].join();
+    if (!HIGH && !moving && !changed && keyStr === lastKey) {
+      renderedLast = false;
+      return;
+    }
+    lastKey = keyStr;
     renderer.render(scene, camera);
+    renderedLast = true;
 
-    // Labels
-    const showLbl = !mobile && s.exp > 0.6;
-    parts.forEach((p, i) => {
-      const el = labels[i];
-      if (!showLbl) {
-        el.style.opacity = 0;
-        return;
-      }
-      anchor.set(W / 2 + 0.3, i === 1 ? BY : i === 2 ? -2.35 : 0, 0);
-      p.localToWorld(anchor);
+    // Label next to the active part
+    const info = s.activeIdx >= 0 ? partInfo.get(s.activeIdx) : null;
+    if (!mobile && info && info.nodes.length && s.iso > 0.9) {
+      aBox.makeEmpty();
+      info.nodes.forEach((n) => aBox.expandByObject(n));
+      aBox.getCenter(anchor);
+      anchor.x = aBox.max.x;
       anchor.project(camera);
-      el.style.transform = `translate(${(anchor.x * 0.5 + 0.5) * vw}px, ${(-anchor.y * 0.5 + 0.5) * vh}px)`;
-      el.style.opacity = s.activeLayer < 0 ? 0.6 : i === s.activeLayer ? 1 : 0.12;
-      el.classList.toggle("on", i === s.activeLayer);
-    });
+      label.textContent = (window.XP3D.parts[s.activeIdx] || {}).word || "";
+      label.style.transform = `translate(${(anchor.x * 0.5 + 0.5) * vw + 8}px, ${(-anchor.y * 0.5 + 0.5) * vh}px)`;
+      label.style.opacity = 1;
+    } else {
+      label.style.opacity = 0;
+    }
   };
 
   window.XP3D.ready = true;
+  window.XP3D.model = model;
   document.body.classList.add("has3d");
 })();
