@@ -10,10 +10,11 @@ window.XP_TIER = (function detectTier() {
   if (q === "lite" || q === "mid" || q === "high") return q;
   const n = navigator, conn = n.connection || {};
   const iOS = /iP(hone|ad|od)/.test(n.userAgent) || (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+  // Only truly weak devices skip 3D; everything else tries it and the FPS guard downgrades if needed
   if (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || "")) return "lite";
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return "lite";
   const mem = n.deviceMemory, cores = n.hardwareConcurrency;
-  if (!iOS && ((mem && mem <= 2) || (cores && cores <= 4))) return "lite";
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (touch && !iOS && ((mem && mem <= 2) || (cores && cores <= 2))) return "lite";
   try {
     const gl = document.createElement("canvas").getContext("webgl");
     if (!gl) return "lite";
@@ -25,8 +26,7 @@ window.XP_TIER = (function detectTier() {
   } catch (e) {
     return "lite";
   }
-  const touch = matchMedia("(pointer: coarse)").matches;
-  if (touch || (mem && mem <= 4)) return "mid";
+  if (touch || (mem && mem <= 4) || (cores && cores <= 4)) return "mid";
   return "high";
 })();
 document.documentElement.classList.add("perf-" + window.XP_TIER);
@@ -493,7 +493,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
           renderer.setPixelRatio(1);
           resize();
           warm = 0;
-        } else if (fps < 24) {
+        } else if (fps < 14 && pixelRatio <= 1) {
           disable3D();
           return;
         }
