@@ -316,50 +316,90 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   rig.add(phone);
   scene.add(rig);
 
-  // Pre-sample the exploded bounding sphere over the animation (for camera framing)
-  const SAMPLES = 91;
-  const sphereR = [], sphereC = [];
-  const tmpBox = new THREE.Box3(), tmpS = new THREE.Sphere();
-  for (let i = 0; i < SAMPLES; i++) {
-    setAnim((DUR * i) / (SAMPLES - 1));
-    phone.updateMatrixWorld(true);
-    tmpBox.setFromObject(fit);
-    tmpBox.getBoundingSphere(tmpS);
-    sphereR.push(tmpS.radius);
-    sphereC.push(tmpS.center.clone());
-  }
-  setAnim(0);
-  const sphereAt = (t, outC) => {
-    // The last ~0.8s of the clip is a snap back together; frame it as the assembled phone
-    if (t <= 0.05 || t >= DUR - 0.8) {
-      outC.copy(sphereC[0]);
-      return sphereR[0];
-    }
-    const f = (Math.max(0, Math.min(DUR, t)) / DUR) * (SAMPLES - 1);
-    const i = Math.min(SAMPLES - 2, Math.floor(f)), k = f - i;
-    outC.lerpVectors(sphereC[i], sphereC[i + 1], k);
-    return sphereR[i] + (sphereR[i + 1] - sphereR[i]) * k;
+  // ---------- Clean layered explode (instead of the clip's sideways teardown) ----------
+  // Layers from back (0) to front (6); every real part is lifted straight along the phone's thickness.
+  const LAYER_OF = {
+    back_cover: 0,
+    wireless_charge: 1, magnets: 1, backplate: 1,
+    battery: 3, taptick: 3, speaker: 3, speaker_cover: 3, charging_cable: 3, charging_port: 3, mic: 3, simholder: 3, simholder_box: 3,
+    motherboard: 4, wifi_antenn: 4, antenn: 4, back_cam: 4, flashlight: 4, flashlight_dummy: 4, front_cam: 4, front_sensor: 4, front_cam_bracket: 4, inside_cam_holder: 4,
+    motherboard_cover: 5, back_cam_cover: 5, cover: 5, cover_flex_cables: 5, motherboard_cables_cover: 5, simholder_cable_cover: 5,
+    front_panel: 6,
   };
+  const units = [];
+  (function collect(o) {
+    for (const c of o.children) {
+      if (c.name in LAYER_OF) units.push({ o: c, layer: LAYER_OF[c.name] });
+      else if (c.isMesh) units.push({ o: c, layer: /screw/i.test(c.name + (c.parent ? c.parent.name : "")) ? 5 : 2 });
+      else collect(c);
+    }
+  })(model);
 
-  // Per-part highlight: clone materials of each part's meshes so glow doesn't leak to shared materials
+  // Own material per mesh so a part can glow / fade on its own
+  units.forEach((u) => {
+    u.mats = [];
+    u.lift = 0;
+    u.op = 1;
+    u.o.traverse((m) => {
+      if (!m.isMesh) return;
+      if (m.material.name !== "mat_screen") m.material = m.material.clone();
+      const mat = m.material;
+      mat.userData.base = { op: mat.opacity, tr: mat.transparent, dw: mat.depthWrite };
+      u.mats.push(mat);
+    });
+  });
+
+  // Direction of "+1 along phone thickness" expressed in each part's parent space
+  phone.updateMatrixWorld(true);
+  const invPhone0 = new THREE.Matrix4().copy(phone.matrixWorld).invert();
+  units.forEach((u) => {
+    const inv = new THREE.Matrix4().multiplyMatrices(invPhone0, u.o.parent.matrixWorld).invert();
+    const p0 = new THREE.Vector3().applyMatrix4(inv), p1 = new THREE.Vector3(0, 0, 1).applyMatrix4(inv);
+    u.side = new THREE.Vector3(1, 0, 0).applyMatrix4(inv).sub(p0);
+    u.dir = p1.sub(p0);
+    u.base = u.o.position.clone();
+  });
+
+  // Active part lifts a little and slides out sideways so nothing in the stack covers it
+  const GAP = 2.3, LIFT = 1.2, SLIDE = 5.5;
+  function applyExplode(exp) {
+    units.forEach((u) => {
+      const off = ((u.layer - 3) * GAP + u.lift * LIFT) * exp;
+      u.o.position.copy(u.base).addScaledVector(u.dir, off).addScaledVector(u.side, u.lift * SLIDE * exp);
+    });
+  }
+
+  const tmpBox = new THREE.Box3(), tmpS = new THREE.Sphere();
+  const measure = (exp) => {
+    applyExplode(exp);
+    phone.updateMatrixWorld(true);
+    tmpBox.setFromObject(fit).getBoundingSphere(tmpS);
+    return { r: tmpS.radius, c: tmpS.center.clone() };
+  };
+  const S1 = measure(1), S0 = measure(0);
+  const sphereAt = (exp, outC) => {
+    outC.lerpVectors(S0.c, S1.c, exp);
+    return lerp0(S0.r, S1.r, exp);
+  };
+  const lerp0 = (a, b, t) => a + (b - a) * t;
+
+  // Per-card highlight info (materials already unique per mesh)
   const partInfo = new Map();
   function getPart(idx) {
     if (partInfo.has(idx)) return partInfo.get(idx);
     const def = (window.XP3D.parts || [])[idx];
-    const nodes = [], mats = [];
+    const nodes = [], mats = [], set = new Set();
     if (def)
       def.nodes.forEach((name) => {
         const n = model.getObjectByName(name);
         if (!n) return;
         nodes.push(n);
+        set.add(n);
         n.traverse((o) => {
-          if (o.isMesh && o.material !== screenMat) {
-            o.material = o.material.clone();
-            mats.push(o.material);
-          }
+          if (o.isMesh && o.material.name !== "mat_screen") mats.push(o.material);
         });
       });
-    const info = { nodes, mats, glow: 0 };
+    const info = { nodes, mats, set, glow: 0 };
     partInfo.set(idx, info);
     return info;
   }
@@ -465,22 +505,48 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     const mobile = vw < 900;
     const t = HIGH ? s.time : 0;
 
-    // Animation (real teardown) driven by scroll
-    setAnim(s.animT);
-    const rT = sphereAt(s.animT, sC);
+    // Clean layered explode driven by scroll; active card's parts lift out, others fade
+    const active = s.activeIdx >= 0 ? getPart(s.activeIdx) : null;
+    const fa0 = 1 - Math.pow(1 - 0.14, dtF * 60);
+    let layerMoving = false;
+    units.forEach((u) => {
+      const on = !!active && active.set.has(u.o);
+      const tl = on ? 1 : 0;
+      const to = active && s.exp > 0.4 && !on ? 0.12 : 1;
+      u.lift += (tl - u.lift) * fa0;
+      u.op += (to - u.op) * fa0;
+      if (Math.abs(tl - u.lift) > 0.002 || Math.abs(to - u.op) > 0.002) layerMoving = true;
+      else {
+        u.lift = tl;
+        u.op = to;
+      }
+      const faded = u.op < 0.999;
+      u.mats.forEach((m) => {
+        const b = m.userData.base;
+        m.opacity = b.op * u.op;
+        const tr = b.tr || faded;
+        if (m.transparent !== tr) {
+          m.transparent = tr;
+          m.depthWrite = faded ? false : b.dw;
+          m.needsUpdate = true;
+        }
+      });
+    });
+    applyExplode(s.exp);
+    const rT = sphereAt(s.exp, sC);
     smoothR = smoothR == null ? rT : smoothR + (rT - smoothR) * (1 - Math.pow(0.85, dtF * 60));
 
-    // Pose: front → spin to show back → tilted 3/4 view for the teardown
-    phone.rotation.x = -s.iso * 0.62 + (1 - s.iso) * (s.cmy * 0.35);
-    phone.rotation.y = (1 - s.iso) * (s.cmx * 0.7 + Math.sin(t * 0.8) * 0.14) + Math.PI * 2 * (s.inA + s.outA) + s.iso * 0.5;
-    phone.rotation.z = -s.iso * 0.35 + s.iso * Math.sin(t * 0.6) * 0.04;
+    // Pose: front → spin to show back → lie back into a clean isometric stack
+    phone.rotation.x = -s.iso * 0.98 + (1 - s.iso) * (s.cmy * 0.35);
+    phone.rotation.y = (1 - s.iso) * (s.cmx * 0.7 + Math.sin(t * 0.8) * 0.14) + Math.PI * 2 * (s.inA + s.outA);
+    phone.rotation.z = -s.iso * 0.62 + s.iso * Math.sin(t * 0.6) * 0.03;
     phone.updateMatrix();
 
-    // Zoom: blend framing from the whole teardown to the active part
+    // Zoom: gently blend framing from the whole stack towards the active part
     const zoom = s.activeIdx >= 0 ? s.zoom || 0 : 0;
     if (zoom > 0.001) {
-      const r = partSphere(getPart(s.activeIdx), lastPartC);
-      if (r > 0) lastPartR = Math.max(r * 1.3, 3.4);
+      const r = partSphere(active, lastPartC);
+      if (r > 0) lastPartR = Math.max(r * 1.7, 5.5);
     }
     const tgtR = lerp(smoothR, lastPartR, zoom);
     q.lerpVectors(sC, lastPartC, zoom);
@@ -543,8 +609,8 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     }
 
     // On-demand rendering on mid tier: skip GPU work when nothing changed
-    const keyStr = [s.animT.toFixed(3), phone.rotation.x.toFixed(4), phone.rotation.y.toFixed(4), phone.rotation.z.toFixed(4), cx | 0, cy | 0, sc.toFixed(4), vw, vh, s.activeIdx].join();
-    if (!HIGH && !moving && !changed && !framing && keyStr === lastKey) {
+    const keyStr = [s.exp.toFixed(4), phone.rotation.x.toFixed(4), phone.rotation.y.toFixed(4), phone.rotation.z.toFixed(4), cx | 0, cy | 0, sc.toFixed(4), vw, vh, s.activeIdx].join();
+    if (!HIGH && !moving && !layerMoving && !changed && !framing && keyStr === lastKey) {
       renderedLast = false;
       return;
     }
