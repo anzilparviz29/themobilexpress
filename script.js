@@ -380,3 +380,17 @@ function countUp(el) {
   };
   requestAnimationFrame(step);
 }
+
+// Light / dark theme toggle (choice saved per visitor)
+$("#themeToggle").addEventListener("click", () => {
+  const root = document.documentElement;
+  const light = !root.classList.contains("light");
+  root.classList.add("theme-anim");
+  root.classList.toggle("light", light);
+  root.classList.toggle("dark", !light);
+  localStorage.setItem("xp-theme", light ? "light" : "dark");
+  document.querySelector('meta[name="theme-color"]').content = light ? "#f6f6f8" : "#050505";
+  if (window.XP3D.setTheme) window.XP3D.setTheme(light);
+  setTimeout(() => root.classList.remove("theme-anim"), 450);
+});
+if (document.documentElement.classList.contains("light")) document.querySelector('meta[name="theme-color"]').content = "#f6f6f8";

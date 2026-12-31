@@ -12,7 +12,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=202612292356" />
+  <link rel="stylesheet" href="styles.css?v=202612311955" />
+  <script>
+    // Apply saved theme before first paint (dark by default)
+    (function () {
+      var t = localStorage.getItem("xp-theme") || "dark";
+      document.documentElement.classList.add(t === "dark" ? "dark" : "light");
+    })();
+  </script>
   <script type="importmap">
   {
     "imports": {
@@ -62,6 +69,10 @@
       <a href="#accessories" class="soon-link">Accessories <em>soon</em></a>
       <a href="#visit">Visit</a>
     </nav>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch light / dark mode" title="Light / Dark">
+      <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+    </button>
     <a class="btn btn-gold nav-cta" data-call href="#">Call Now</a>
     <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
   </header>
@@ -381,8 +392,8 @@
     </a>
   </div>
 
-  <script src="logo-data.js?v=202612292356"></script>
-  <script src="phone3d.js?v=202612292356"></script>
-  <script src="script.js?v=202612292356"></script>
+  <script src="logo-data.js?v=202612311955"></script>
+  <script src="phone3d.js?v=202612311955"></script>
+  <script src="script.js?v=202612311955"></script>
 </body>
 </html>

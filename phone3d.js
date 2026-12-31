@@ -56,11 +56,14 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   const canvas = document.getElementById("xp3d");
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: HIGH, alpha: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   } catch (e) {
     return;
   }
-  let pixelRatio = Math.min(devicePixelRatio, 1.5);
+  // Sharp rendering: full retina on capable devices, the FPS guard drops it if a device struggles
+  let pixelRatio = Math.min(devicePixelRatio, HIGH ? 2 : 1.75);
+  // Theme follows <html class="light|dark">; XP3D.setTheme() re-lights the scene when toggled
+  let LIGHT = document.documentElement.classList.contains("light");
   renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,10 +75,12 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   camera.position.set(0, 0, DIST);
   const worldH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(10.5));
 
-  // Studio environment for realistic metal/glass reflections (gold + red brand rim lights)
-  (function makeEnv() {
+  // Studio environment for realistic metal/glass reflections
+  const envTex = {};
+  function makeEnv(light) {
+    if (envTex[light]) return envTex[light];
     const s = new THREE.Scene();
-    const room = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x0c0c0c, side: THREE.BackSide }));
+    const room = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: light ? 0x9a9aa0 : 0x2c2a26, side: THREE.BackSide }));
     room.scale.setScalar(30);
     s.add(room);
     const panel = (c, i, p, sc) => {
@@ -85,25 +90,49 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
       m.lookAt(0, 0, 0);
       s.add(m);
     };
+    // Light = neutral white studio softboxes; dark = gold/red brand rim lights
     panel(0xffffff, 6, [0, 10, 6], [14, 3, 1]);
-    panel(0xffd27a, 4, [-11, 3, 4], [3, 12, 1]);
-    panel(0xff3b3b, 3, [11, -3, -2], [3, 12, 1]);
+    panel(light ? 0xffffff : 0xffd27a, 4, [-11, 3, 4], [3, 12, 1]);
+    panel(light ? 0xf2f2f2 : 0xff3b3b, 3, [11, -3, -2], [3, 12, 1]);
     panel(0xffffff, 2.2, [0, 0, 13], [8, 8, 1]);
-    panel(0xffe2a0, 2.5, [6, -10, 6], [10, 2, 1]);
+    panel(light ? 0xffffff : 0xffe2a0, 2.5, [6, -10, 6], [10, 2, 1]);
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(s, 0.035).texture;
+    envTex[light] = pm.fromScene(s, 0.035).texture;
     pm.dispose();
-  })();
-  scene.add(new THREE.HemisphereLight(0xfff1d6, 0x150a00, 0.7));
+    return envTex[light];
+  }
+  const hemi = new THREE.HemisphereLight(0xfff1d6, 0x150a00, 0.7);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.position.set(6, 10, 14);
   scene.add(key);
+  // Soft fill from the viewer's side so faces pointing at the camera never go black
+  const fill = new THREE.DirectionalLight(0xffffff, 1.4);
+  fill.position.set(0, -2, 20);
+  scene.add(fill);
   const goldL = new THREE.PointLight(0xf5c542, 140, 80);
   goldL.position.set(-14, 8, 12);
   scene.add(goldL);
   const redL = new THREE.PointLight(0xff2a2a, 100, 80);
   redL.position.set(14, -10, 8);
   scene.add(redL);
+  let glowPlane = null;
+  function applyTheme() {
+    scene.environment = makeEnv(LIGHT);
+    goldL.color.set(LIGHT ? 0xffffff : 0xf5c542);
+    goldL.intensity = LIGHT ? 90 : 140;
+    redL.color.set(LIGHT ? 0xfff4e6 : 0xff2a2a);
+    redL.intensity = LIGHT ? 60 : 100;
+    if (glowPlane) glowPlane.visible = !LIGHT;
+    // Bright, soft product-photo light so dark parts (PCB, battery) show their detail
+    renderer.toneMappingExposure = LIGHT ? 1.3 : 1.2;
+    hemi.color.set(LIGHT ? 0xffffff : 0xfff1d6);
+    hemi.groundColor.set(LIGHT ? 0xb0b0b8 : 0x3a3020);
+    hemi.intensity = LIGHT ? 1.8 : 1.2;
+    key.intensity = LIGHT ? 2.8 : 2.4;
+    fill.intensity = LIGHT ? 1.6 : 1.3;
+  }
+  applyTheme();
 
   // ---------- Load model ----------
   const loader = new GLTFLoader();
@@ -226,7 +255,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   if (screenMat && screenMat.map) {
     // The display mesh samples the left half of a square texture, top-to-bottom flipped:
     // draw a portrait canvas and map it with uv' = (2u, 1 - v).
-    const cw = HIGH ? 640 : 480;
+    const cw = HIGH ? 1024 : 720;
     const cv = document.createElement("canvas");
     cv.width = cw;
     cv.height = Math.round(cw / 0.46);
@@ -238,7 +267,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     screenTex.flipY = false;
     screenTex.repeat.set(2, -1);
     screenTex.offset.set(0, 1);
-    screenTex.anisotropy = 4;
+    screenTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     screenTex.userData.redraw = () => {
       drawScreen(ctx, cv.width, cv.height);
       screenTex.needsUpdate = true;
@@ -458,10 +487,11 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   gx.fillStyle = gg;
   gx.fillRect(0, 0, 256, 256);
   const glowTex = new THREE.CanvasTexture(gc);
-  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
+  glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
   glowPlane.position.z = -12;
   glowPlane.renderOrder = -1;
   scene.add(glowPlane);
+  applyTheme();
 
   // Callout label for the active part
   const label = document.createElement("div");
@@ -492,6 +522,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
   // ---------- Per-frame ----------
   const lerp = (a, b, t) => a + (b - a) * t;
   const gold = new THREE.Color(0xf5c542);
+  const WHITE = new THREE.Color(0xffffff), GHOST = new THREE.Color(0xeeeef2);
   const sC = new THREE.Vector3(), q = new THREE.Vector3();
   const pBox = new THREE.Box3(), pSphere = new THREE.Sphere(), invPhone = new THREE.Matrix4();
   const focusC = new THREE.Vector3(), lastPartC = new THREE.Vector3();
@@ -557,7 +588,7 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
     units.forEach((u) => {
       const on = !!active && active.set.has(u.o);
       const tl = on ? 1 : 0;
-      const to = active && s.exp > 0.4 && !on ? 0.2 : 1;
+      const to = 1;
       u.lift += (tl - u.lift) * fa0;
       u.op += (to - u.op) * fa0;
       if (Math.abs(tl - u.lift) > 0.002 || Math.abs(to - u.op) > 0.002) layerMoving = true;
@@ -565,13 +596,24 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
         u.lift = tl;
         u.op = to;
       }
-      // Dim (opaque) instead of fading to transparent: no sorting or overdraw cost
-      if (u.lastOp !== u.op) {
-        u.lastOp = u.op;
+      // Apple-style focus: active part keeps its true colours; others are "ghosted" (opaque, no overdraw).
+      // Light theme washes them toward the white backdrop, dark theme dims them into the shadows.
+      const key = u.op.toFixed(3) + "|" + u.lift.toFixed(3);
+      if (u.lastOp !== key) {
+        u.lastOp = key;
+        const g = 1 - u.op;
         u.mats.forEach((m) => {
           const b = m.userData.base;
-          m.color.copy(b.col).multiplyScalar(u.op);
-          if ("envMapIntensity" in m) m.envMapIntensity = b.env * u.op;
+          if (LIGHT) {
+            m.color.copy(b.col).lerp(WHITE, g * 0.55);
+            if (m.emissive) m.emissive.copy(GHOST), (m.emissiveIntensity = g * 0.72);
+          } else {
+            m.color.copy(b.col).multiplyScalar(1 - g * 0.72);
+            if (m.emissive) m.emissive.setRGB(0, 0, 0), (m.emissiveIntensity = 0);
+          }
+          if ("envMapIntensity" in m) m.envMapIntensity = b.env * (1 - g * 0.6);
+          // Hint of warmth on the focused part only — never paint over the real texture
+          if (m.emissive && u.lift > 0.01 && g < 0.01) m.emissive.copy(gold), (m.emissiveIntensity = u.lift * 0.05);
         });
       }
     });
@@ -629,21 +671,11 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     // Highlight active part
     let moving = false;
-    const pulse = HIGH ? 0.75 + 0.25 * Math.sin(t * 4) : 1;
     partInfo.forEach((info, idx) => {
       const target = idx === s.activeIdx ? 1 : 0;
-      info.glow += (target - info.glow) * 0.15;
+      info.glow += (target - info.glow) * fa0;
       if (Math.abs(target - info.glow) > 0.003) moving = true;
       else info.glow = target;
-      info.mats.forEach((m) => {
-        // Warm the part's own texture instead of painting it flat gold, so real detail stays visible
-        if (m.emissiveMap !== m.map) {
-          m.emissiveMap = m.map;
-          m.needsUpdate = true;
-        }
-        m.emissive.copy(gold);
-        m.emissiveIntensity = info.glow * (m.map ? 0.35 : 0.1) * pulse;
-      });
     });
     if (s.activeIdx >= 0) getPart(s.activeIdx);
 
@@ -668,20 +700,36 @@ document.documentElement.classList.add("perf-" + window.XP_TIER);
 
     // Label next to the active part
     const info = s.activeIdx >= 0 ? partInfo.get(s.activeIdx) : null;
-    if (!mobile && info && info.nodes.length && s.iso > 0.9) {
+    if (info && info.nodes.length && s.iso > 0.9) {
       aBox.makeEmpty();
       info.nodes.forEach((n) => aBox.expandByObject(n));
       aBox.getCenter(anchor);
-      anchor.x = aBox.max.x;
-      anchor.project(camera);
       label.textContent = (window.XP3D.parts[s.activeIdx] || {}).word || "";
-      label.style.transform = `translate(${(anchor.x * 0.5 + 0.5) * vw + 8}px, ${(-anchor.y * 0.5 + 0.5) * vh}px)`;
+      if (mobile) {
+        // Phones: no room at the side, so pin the label above the part (clamped on-screen)
+        anchor.project(camera);
+        const lx = Math.min(vw - 70, Math.max(70, (anchor.x * 0.5 + 0.5) * vw));
+        const ly = Math.max(84, (-anchor.y * 0.5 + 0.5) * vh - 70);
+        label.classList.add("p3-lbl--top");
+        label.style.transform = `translate(${lx}px, ${ly}px) translateX(-50%)`;
+      } else {
+        anchor.x = aBox.max.x;
+        anchor.project(camera);
+        label.classList.remove("p3-lbl--top");
+        label.style.transform = `translate(${(anchor.x * 0.5 + 0.5) * vw + 8}px, ${(-anchor.y * 0.5 + 0.5) * vh}px)`;
+      }
       label.style.opacity = 1;
     } else {
       label.style.opacity = 0;
     }
   };
 
+  window.XP3D.setTheme = (light) => {
+    LIGHT = light;
+    applyTheme();
+    units.forEach((u) => (u.lastOp = -1));
+    lastKey = "";
+  };
   window.XP3D.ready = true;
   window.XP3D.model = model;
   document.body.classList.add("has3d");
